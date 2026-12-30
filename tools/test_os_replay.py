@@ -59,6 +59,24 @@ class Replay(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             r.memory_image(z, target)
 
+    def test_proposed_outputs_cannot_replace_sparse_trace(self):
+        sparse = "Lean checked 27 transitions in sparse PIE memory."
+        complete = "Lean checked 27 transitions in completed builtin memory."
+        guard = "Lean checked an output-only extension of the original PIE."
+        evidence = ["Proposed 7 missing builtin outputs.", guard,
+                    "Lean checked all seven segment kinds on the proposed completion.",
+                    "Lean rechecked the chain rules with zero for remaining holes.", sparse, complete]
+        r.confirm_memory(evidence, 27, 7)
+        r.confirm_memory([sparse], 27, None)
+        for skip in range(len(evidence)):
+            with self.subTest(skip=skip), self.assertRaises(ValueError):
+                r.confirm_memory(evidence[:skip] + evidence[skip+1:], 27, 7)
+        for lines, steps, missing in ((evidence, 28, 7), (evidence, 27, 6), (evidence, 27, None),
+                                      ([sparse, guard], 27, None), (evidence + [guard], 27, 7),
+                                      (evidence + [sparse], 27, 7)):
+            with self.assertRaises(ValueError):
+                r.confirm_memory(lines, steps, missing)
+
     def test_dispatch_coverage_is_profile_specific(self):
         line = "Lean checked December setup, exit and 2 compiled dispatches."
         r.confirm_dispatch(["log", line], 16090, 2)

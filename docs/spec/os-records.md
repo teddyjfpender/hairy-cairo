@@ -107,9 +107,28 @@ array. It rejects a missing input, duplicate or misplaced row, incorrect
 arity, noncanonical value or trailing data. The report names the number
 of fills and the SHA-256 of this reference file.
 
-The CPU transitions, recovered endpoints, pointer tests, ordinary instance
-rules and modular batch checks then run on that same array with field-address
-aliasing. The [allSegments theorem](../../checker/HairyCairoChecker/Starknet/OsObserved.lean)
+The CPU check, frame recovery and modular references use the **original**
+sparse array even with `--records`. A second check compares every cell
+of the proposed array with the original. Its extent must be unchanged
+and below the field modulus. An absent cell may become present only at
+an output offset inside a complete Pedersen, Poseidon, bitwise or EC-op
+record. Deletion, replacing an observed zero, filling an input and filling
+an unrelated hole all fail. This check restricts *where* a change may be
+made. The ordinary instance checks separately test its value.
+
+[OsOutputCompletion.changed](../../checker/HairyCairoChecker/Starknet/OsOutputCompletion.lean)
+proves this restriction for every field address. `extendsSparse` gives
+agreement on all observed values and `total` gives agreement after a
+default is chosen. [OsTraceExtension.replay](../../checker/HairyCairoChecker/Starknet/OsTraceExtension.lean)
+transports the successful executable step check across that extension,
+including the Blake word reads. This is how the same CPU rows are justified
+on the proposed array without decoding every instruction twice. The
+[controls](../../tools/OsOutputControls.lean) try every offset in adjacent
+records, endpoints, changes in extent and changes to observed cells.
+
+The reader also checks the pointers, modular batches and ordinary instances
+on the proposed array with field-address aliasing. The
+[allSegments theorem](../../checker/HairyCairoChecker/Starknet/OsObserved.lean)
 combines the checks for the five ordinary kinds and the two modular ones.
 Lean computes bitwise and range bounds directly. Pedersen, Poseidon and EC-op
 use the finite table on the observed inputs. Neither the table nor the kernel

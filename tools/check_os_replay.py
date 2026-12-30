@@ -475,6 +475,22 @@ def confirm_dispatch(lines, main, calls, completed=False):
     need(lines.count(total) == int(completed and main == 16090), "wrong completed dispatch coverage")
 
 
+def confirm_memory(lines, steps, missing):
+    """Require the sparse trace check even when supplied with numeric tables."""
+    sparse = f"Lean checked {steps} transitions in sparse PIE memory."
+    complete = f"Lean checked {steps} transitions in completed builtin memory."
+    guard = "Lean checked an output-only extension of the original PIE."
+    expected = [sparse] if missing is None else [sparse, complete]
+    need([line for line in lines if line.startswith("Lean checked ") and " transitions in " in line] == expected,
+         "Lean did not confirm the entire trace")
+    need(lines.count(guard) == int(missing is not None), "wrong output extension evidence")
+    if missing is not None:
+        need(f"Proposed {missing} missing builtin outputs." in lines and
+             "Lean checked all seven segment kinds on the proposed completion." in lines and
+             "Lean rechecked the chain rules with zero for remaining holes." in lines,
+             "incomplete reference check")
+
+
 def lean_trace(z, memory, trace, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
@@ -484,15 +500,7 @@ def lean_trace(z, memory, trace, main, steps, calls, reference=None):
     out = subprocess.check_output(
         ["lake", "--wfail", "exe", "hc-os-trace",
          *extra, memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
-    scope = "sparse PIE"
-    if reference is not None:
-        scope = "completed builtin"
-        need(f"Proposed {reference[1]} missing builtin outputs." in out.splitlines() and
-             "Lean checked all seven segment kinds on the proposed completion." in out.splitlines() and
-             "Lean rechecked the chain rules with zero for remaining holes." in out.splitlines(),
-             "incomplete reference check")
-    need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
-         "Lean did not confirm the entire trace")
+    confirm_memory(out.splitlines(), steps, reference[1] if reference is not None else None)
     need(f"Lean checked {calls} disjoint call windows over {steps} rows." in out.splitlines(),
          "incomplete Lean call partition")
     confirm_dispatch(out.splitlines(), main, calls, reference is not None)

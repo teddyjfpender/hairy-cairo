@@ -1,3 +1,4 @@
+import HairyCairoChecker.Starknet.OsOutputCompletion
 import HairyCairoChecker.Starknet.OsLoaderReplay
 import Std.Data.HashMap
 import HairyCairoChecker.Starknet.OsDispatchCompletion
@@ -157,7 +158,7 @@ def main (args : List String) : IO Unit := do
   let tr := row bases raw steps
   let fp := bases[1]!+13
   ensure (tr 0 == ⟨1+start,fp,fp⟩) "wrong main frame"
-  let m := HairyCairoChecker.V1.OsObserved.sparse cells
+  let m := HairyCairoChecker.V1.OsObserved.sparse original
   if start == 16077 || start == 16090 then
     match HairyCairoChecker.V1.OsObserved.recover m tr steps bases with
     | .error e => throw (IO.userError e)
@@ -176,7 +177,13 @@ def main (args : List String) : IO Unit := do
       ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
       ensure (HairyCairoChecker.V1.OsObserved.batches m t) "modular segment failed"
       if let some F := functions then
-        ensure (HairyCairoChecker.V1.OsObserved.records F m t) "ordinary builtin premise failed"
+        ensure (HairyCairoChecker.V1.OsOutputCompletion.check t original cells)
+          "reference changed an observation or a non-output cell"
+        IO.println "Lean checked an output-only extension of the original PIE."
+        let proposed := HairyCairoChecker.V1.OsObserved.sparse cells
+        ensure (HairyCairoChecker.V1.OsObserved.valid proposed t) "proposed chain rule failed"
+        ensure (HairyCairoChecker.V1.OsObserved.batches proposed t) "proposed modular segment failed"
+        ensure (HairyCairoChecker.V1.OsObserved.records F proposed t) "ordinary builtin premise failed"
         IO.println "Lean checked all seven segment kinds on the proposed completion."
         ensure (HairyCairoChecker.V1.OsObserved.totalRules F cells t 0) "total memory check failed"
         if start == 16090 then
@@ -194,5 +201,8 @@ def main (args : List String) : IO Unit := do
     | .ok msg => IO.println msg
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")
-  let scope := if refs.isSome then "completed builtin" else "sparse PIE"
-  IO.println s!"Lean checked {steps} transitions in {scope} memory."
+  IO.println s!"Lean checked {steps} transitions in sparse PIE memory."
+  -- OsOutputCompletion.replay transports that very check to the proposed
+  -- array. No transition is justified by an absent value in the input.
+  if refs.isSome then
+    IO.println s!"Lean checked {steps} transitions in completed builtin memory."
