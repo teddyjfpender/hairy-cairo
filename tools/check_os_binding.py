@@ -209,15 +209,22 @@ def check_loader_fragments(pin, program=None):
              (621, 630, "OsLoaderSelect", "siteWords"), (630, 631, "OsLoaderSelect", "callWords"),
              (631, 656, "OsLoaderSelect", "resultWords"),
              (656, 663, "OsLoaderSelect", "finishWords"),
-             (679, 723, "OsLoaderTables", "words"),
+             (663, 665, "OsLoaderSelect", "relocateWords"),
+             (670, 671, "OsLoaderSelect", "splitWords"), (679, 723, "OsLoaderTables", "words"),
+             (723, 746, "OsLoaderSelect", "setupWords"), (746, 752, "OsLoaderSelect", "closingWords"),
              (752, 757, "OsLoader", "beginWords"),
              (769, 785, "OsLoader", "testWords"), (785, 808, "OsLoaderSelect", "loopWords")]
+    # Additional VM-only instructions for the local single-task run, including hash_chain.
+    sites.extend((start, stop, None, None) for start, stop in
+                 [(492, 512), (523, 534), (547, 553), (564, 612), (613, 621),
+                  (665, 670), (671, 679), (757, 769)])
     saved = pin["loader_fragments"]
     same("loader sites", sorted(saved), sorted(str(i) for i, *_ in sites))
     for start, stop, module, name in sites:
         expected = [int(x, 16) for x in saved[str(start)]]
         same(f"loader length at {start}", len(expected), stop-start)
-        same(f"loader {module}.{name}", lean_words(module, name), expected)
+        if module is not None:
+            same(f"loader {module}.{name}", lean_words(module, name), expected)
         if program is not None:
             same(f"loader word sequence at {start}", program[start:stop], expected)
     table = [int(x, 16) for x in saved["679"]]

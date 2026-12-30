@@ -631,18 +631,20 @@ private theorem resultBytes : resultWords = wordsOf
     (call (-624) :: (resultArgs ++ (call (-631) :: checkedCount :: (validatorArgs ++
       [call (-590)])))) := by decide +kernel
 
-private theorem capture (code : Loaded m (b+631) (call (-624)).words)
+private theorem capture {atPc : Nat} {delta : Int} (pc : atPc+2 < 1182)
+    (target : (atPc : Int) + delta = 7) (neg : -10000 < delta ∧ delta < 0)
+    (code : Loaded m (b+atPc) (call delta).words)
     (helper : Loaded m (b+6) OsValidateFrame.apWords)
     (small : b+1182 < PRIME) (stack : a+2 < PRIME) (frame : f < PRIME)
-    (run : RunIn m (InRange b 1182) k ⟨b+631,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    (run : RunIn m (InRange b 1182) k ⟨b+atPc,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
     m (a+4) = some (Felt.ofNat' a) ∧
-      ∃ l, k = l+5 ∧ RunIn m (InRange b 1182) l ⟨b+633,a+5,f⟩ u := by
+      ∃ l, k = l+5 ∧ RunIn m (InRange b 1182) l ⟨b+atPc+2,a+5,f⟩ u := by
   rw [show OsValidateFrame.apWords = wordsOf [back, call (-1), get, back] by decide +kernel] at helper
   obtain ⟨r0,h⟩ := loaded_cons.mp helper
   obtain ⟨c1,h⟩ := loaded_cons.mp h
   obtain ⟨get3,h⟩ := loaded_cons.mp h
-  obtain ⟨s,t,l,rfl,rest⟩ := invoke (i := 631) (j := 7) (delta := -624)
-    (by omega) (by decide) (by decide) code ⟨by omega, by omega⟩ run out
+  obtain ⟨s,t,l,rfl,rest⟩ := invoke (i := atPc) (j := 7) (delta := delta)
+    (by omega) target neg code ⟨by omega, by omega⟩ run out
   obtain ⟨s',t',l,rfl,more⟩ := invoke (b := b) (i := 7) (j := 6) (delta := -1)
     (by omega) (by decide) (by decide) c1 ⟨by omega, by omega⟩ rest out
   obtain ⟨l,rfl,next⟩ := returning r0 s' t' more ⟨by omega, by omega⟩ out
@@ -660,7 +662,7 @@ private theorem capture (code : Loaded m (b+631) (call (-624)).words)
   rw [hpc,ha,hf] at tail
   rw [rdAp _ _ _ _ _ (a+4) (by omega), ← hv] at value
   obtain ⟨r,rfl,r1⟩ := returning (pc := b+11) (loaded_cons.mp h).1 s t tail ⟨by omega, by omega⟩ out
-  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+631+2 < PRIME by omega),
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+atPc+2 < PRIME by omega),
       Nat.mod_eq_of_lt frame] at r1
   exact ⟨value,r,rfl,r1⟩
 
@@ -709,7 +711,8 @@ theorem result (code : Loaded m (b+12) words) (helper : Loaded m (b+6) OsValidat
   obtain ⟨block,more⟩ := loaded_appendCode.mp more
   obtain ⟨start,more⟩ := loaded_cons.mp more
   obtain ⟨testCode,_⟩ := loaded_cons.mp more
-  obtain ⟨snap,l,rfl,tail⟩ := capture first helper small (by omega) frame.2 run out
+  obtain ⟨snap,l,rfl,tail⟩ := capture (atPc := 631) (delta := -624)
+    (by decide) (by decide) (by decide) first helper small (by omega) frame.2 run out
   obtain ⟨holds,l,rfl,next⟩ := tail.asserts (code := resultArgs) (by decide) (by decide) block
     (fun j hj => by have : j < 10 := hj; exact ⟨by simp; omega, by simp; omega⟩) out
   obtain ⟨d0,d1,d2,d3,d4,d5⟩ := returnSlots (b := b) holds frame.1 snap names self chosen num
@@ -896,6 +899,7 @@ private theorem reduce (code : Loaded m (b+785) loopWords)
     (tasks : m (parent-3) = some count)
     (run : RunIn m (InRange b 1182) k ⟨b+801,a+4,parent⟩ u) (out : ¬InRange b 1182 u.pc) :
     m (a+4) = m (parent-5) ∧ m (a+5) = m (parent-4) ∧ m (a+6) = some (count + Felt.ofInt (-1)) ∧
+    m (a+7) = some (Felt.ofNat' parent) ∧ m (a+8) = some (Felt.ofNat' (b+807)) ∧
     ∃ l, k = l+4 ∧ RunIn m (InRange b 1182) l ⟨b+785,a+9,a+9⟩ u := by
   rw [loopBytes] at code
   have at791 := (loaded_appendCode.mp (loaded_cons.mp code).2).2
@@ -913,10 +917,53 @@ private theorem reduce (code : Loaded m (b+785) loopWords)
   rw [rdAp _ _ _ _ _ (a+5) (by omega)] at d1
   rw [rdAp _ _ _ _ _ (a+6) (by omega), ← r2] at d2
   change RunIn m _ l ⟨b+805,a+7,parent⟩ u at tail
-  obtain ⟨_,_,l,rfl,done⟩ := invoke (i := 805) (j := 785) (delta := -20)
+  obtain ⟨sv,ret,l,rfl,done⟩ := invoke (i := 805) (j := 785) (delta := -20)
     (by omega) (by decide) (by decide) (loaded_cons.mp more).1 ⟨by simp,by simp⟩ tail out
   have : reduceCount.length = 3 := rfl
-  exact ⟨d0.trans r0.symm,d1.trans r1.symm,d2,l,by omega,done⟩
+  exact ⟨d0.trans r0.symm,d1.trans r1.symm,d2,sv,ret,l,by omega,done⟩
+
+private theorem dispatch (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (stack : a+10 < PRIME)
+    (tasks : m (a+6) = some count) (more : count ≠ 0)
+    (run : RunIn m (InRange b 1182) k ⟨b+785,a+9,a+9⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (a+10) = m (a+1) ∧ m (a+11) = m (a+2) ∧ m (a+13) = m (a+4) ∧ m (a+14) = m (a+5) ∧
+    m (a+16) = some (Felt.ofNat' (a+9)) ∧ m (a+17) = some (Felt.ofNat' (b+801)) ∧
+    ∃ l, k = 9+l ∧ RunIn m (InRange b 1182) l ⟨b+587,a+18,a+18⟩ u := by
+  rw [loopBytes] at loop
+  obtain ⟨jump,after⟩ := loaded_cons.mp loop
+  obtain ⟨alloc,body⟩ := loaded_cons.mp (loaded_appendCode.mp after).2
+  obtain ⟨block,send⟩ := loaded_appendCode.mp body
+  obtain ⟨l,rfl,branchTail⟩ := branchAt (i := 785) (δ := 6) (off := -3) (by decide) jump
+    ⟨by simp,by simp⟩ (by omega) ((readFp (by omega)).trans tasks) run out
+  rw [ite_eq_right more] at branchTail
+  obtain ⟨⟨i,j,t⟩,l,rfl,⟨v,hv,pc,ha,hf⟩,rest⟩ :=
+    branchTail.stepAt ⟨by simp; omega,by simp⟩ out (ins := localSpace 1) (by decide) alloc
+  change some (Felt.ofInt 1) = some v at hv
+  cases hv
+  change i = b+793 at pc
+  change j = (a+10) % PRIME at ha
+  rw [Nat.mod_eq_of_lt stack] at ha
+  change t = a+9 at hf
+  subst i j t
+  obtain ⟨holds,l,rfl,tail⟩ := rest.asserts (code := prepareTask) (by decide) (by decide) block
+    (fun i hi => by have : i < 6 := hi; exact ⟨by simp; omega,by simp; omega⟩) out
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,_,⟨z,d3,r3⟩,⟨v,d4,r4⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push]
+    at d0 r0 d1 r1 d3 r3 d4 r4
+  rw [readFp (j := a+1) (by omega)] at r0
+  rw [readFp (j := a+2) (by omega)] at r1
+  rw [readFp (j := a+4) (by omega)] at r3
+  rw [readFp (j := a+5) (by omega)] at r4
+  rw [rdAp _ _ _ _ _ (a+10) (by omega)] at d0
+  rw [rdAp _ _ _ _ _ (a+11) (by omega)] at d1
+  rw [rdAp _ _ _ _ _ (a+13) (by omega)] at d3
+  rw [rdAp _ _ _ _ _ (a+14) (by omega)] at d4
+  change RunIn m _ l ⟨b+799,a+16,a+9⟩ u at tail
+  obtain ⟨sv,ret,l,rfl,done⟩ := invoke (i := 799) (j := 587) (delta := -212)
+    (by omega) (by decide) (by decide) (loaded_cons.mp send).1 ⟨by simp,by simp⟩ tail out
+  have : prepareTask.length = 6 := rfl
+  exact ⟨d0.trans r0.symm,d1.trans r1.symm,d3.trans r3.symm,d4.trans r4.symm,sv,ret,l,
+    by omega,done⟩
 
 /-- The recursive loop passes the validated return vector and its own new
 range cursor to a following task. The two table arguments are copied too.
@@ -933,43 +980,9 @@ theorem next_task (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+78
     m (a+16) = some (Felt.ofNat' (a+9)) ∧ m (a+17) = some (Felt.ofNat' (b+801)) ∧
     ∃ l, k = 19+l ∧ RunIn m (InRange b 1182) l ⟨b+587,a+18,a+18⟩ u := by
   obtain ⟨vec,rc0,l,rfl,at801⟩ := finishTask finish small frame outer.2 self next save resume run out
-  obtain ⟨names,sizes,left,l,rfl,at785⟩ := reduce loop small outer.1 tasks at801 out
-  rw [loopBytes] at loop
-  obtain ⟨jump,after⟩ := loaded_cons.mp loop
-  obtain ⟨alloc,body⟩ := loaded_cons.mp (loaded_appendCode.mp after).2
-  obtain ⟨block,send⟩ := loaded_appendCode.mp body
-  obtain ⟨l,rfl,branchTail⟩ := branchAt (i := 785) (δ := 6) (off := -3) (by decide) jump
-    ⟨by simp,by simp⟩ (by omega) ((readFp (by omega)).trans left) at785 out
-  rw [ite_eq_right more] at branchTail
-  obtain ⟨⟨i,j,t⟩,l,rfl,⟨v,hv,pc,ha,hf⟩,rest⟩ :=
-    branchTail.stepAt ⟨by simp; omega,by simp⟩ out (ins := localSpace 1) (by decide) alloc
-  change some (Felt.ofInt 1) = some v at hv
-  cases hv
-  change i = b+793 at pc
-  change j = (a+10) % PRIME at ha
-  rw [Nat.mod_eq_of_lt stack] at ha
-  change t = a+9 at hf
-  subst i j t
-  obtain ⟨holds,l,rfl,tail⟩ := rest.asserts (code := prepareTask) (by decide) (by decide) block
-    (fun i hi => by have : i < 6 := hi; exact ⟨by simp; omega,by simp; omega⟩) out
-  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,_,⟨z,d3,r3⟩,⟨v,d4,r4⟩,-⟩ := holds
-  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push]
-    at d0 r0 d1 r1 d3 r3 d4 r4
-  rw [readFp (j := a+1) (by omega), vec] at r0
-  rw [readFp (j := a+2) (by omega), rc0] at r1
-  cases r0; cases r1
-  rw [readFp (j := a+4) (by omega)] at r3
-  rw [readFp (j := a+5) (by omega)] at r4
-  rw [rdAp _ _ _ _ _ (a+10) (by omega)] at d0
-  rw [rdAp _ _ _ _ _ (a+11) (by omega)] at d1
-  rw [rdAp _ _ _ _ _ (a+13) (by omega)] at d3
-  rw [rdAp _ _ _ _ _ (a+14) (by omega)] at d4
-  change RunIn m _ l ⟨b+799,a+16,a+9⟩ u at tail
-  obtain ⟨sv,ret,l,rfl,done⟩ := invoke (i := 799) (j := 587) (delta := -212)
-    (by omega) (by decide) (by decide) (loaded_cons.mp send).1 ⟨by simp,by simp⟩ tail out
-  have : prepareTask.length = 6 := rfl
-  exact ⟨d0,d1,d3.trans (r3.symm.trans names),d4.trans (r4.symm.trans sizes),sv,ret,l,
-    by omega,done⟩
+  obtain ⟨names,sizes,left,_,_,l,rfl,at785⟩ := reduce loop small outer.1 tasks at801 out
+  obtain ⟨d0,d1,d3,d4,sv,ret,l,cost,done⟩ := dispatch loop small stack left more at785 out
+  exact ⟨d0.trans vec,d1.trans rc0,d3.trans names,d4.trans sizes,sv,ret,l,by omega,done⟩
 
 /-- Word 612 initializes range check in a fresh task. -/
 def carryWords : List Int := [0x400380027ff88009]
@@ -979,19 +992,287 @@ private abbrev carryInstruction : Instr :=
 
 /-- Unlike the Pedersen and Poseidon rows, the task range input is copied
 from the vector passed into the load without any intervening advance. -/
-theorem carry {previous : Nat} (code : Loaded m (b+612) carryWords)
-    (frame : 8 ≤ f) (bound : previous+19 < PRIME)
-    (incoming : m (f-8) = some (Felt.ofNat' (previous+19)))
+private theorem copy_range {previous : Nat} (code : Loaded m (b+612) carryWords)
+    (frame : 8 ≤ f) (bound : previous < PRIME)
+    (incoming : m (f-8) = some (Felt.ofNat' (previous)))
     (run : RunIn m (InRange b 1182) k ⟨b+612,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
-    m (f+9) = m (previous+21) := by
+    m (f+9) = m (previous+2) := by
   rw [show carryWords = carryInstruction.words by decide +kernel] at code
   obtain ⟨_,_,_,⟨⟨x,d,r⟩,_⟩,_⟩ :=
     run.stepAt ⟨by simp,by simp⟩ out (ins := carryInstruction) (by decide) code
   rw [readFp (j := f+9) (by omega)] at d
   simp only [ResOperand.eval,readFp (j := f-8) (f := f) (i := -8) (by omega),incoming,
     Option.bind_some,Felt.val_ofNat',Nat.mod_eq_of_lt bound] at r
-  rw [addr_eq (by omega),show (((previous+19 : Nat) : Int) + 2).toNat = previous+21 by omega,
+  rw [addr_eq (by omega),show (((previous : Nat) : Int) + 2).toNat = previous+2 by omega,
     Option.bind_some] at r
   exact d.trans r.symm
+
+/-- Unlike the Pedersen and Poseidon rows, the task range input is copied
+from the vector passed into the load without any intervening advance. -/
+theorem carry {previous : Nat} (code : Loaded m (b+612) carryWords)
+    (frame : 8 ≤ f) (bound : previous+19 < PRIME)
+    (incoming : m (f-8) = some (Felt.ofNat' (previous+19)))
+    (run : RunIn m (InRange b 1182) k ⟨b+612,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (f+9) = m (previous+21) := by
+  exact copy_range code frame bound incoming run out
+
+/-! ## First task in a simple-loader invocation -/
+
+/-- Word 670 copies the provisional split into the initial vector. -/
+def splitWords : List Int := [0x400b80007fff8003]
+
+/-- Words 723–745. Prepare the loop arguments and call the task loop. -/
+def setupWords : List Int := [
+  0x1104800180018000, -717, 0x480680017fff8000, 0, 0x480680017fff8000, 0,
+  0x480680017fff8000, -1, 0x1104800180018000, -724, 0x482480017fff8000, -3,
+  0x482480017ff58000, 1, 0x480a7ff57fff8000, 0x48127ffd7fff8000,
+  0x482480017ff28000, 12, 0x482480017ff18000, 23, 0x480280007ff38000,
+  0x1104800180018000, 41]
+
+private def dummy : List Instr := [
+  ⟨.assertEq (ap 0) (.imm 0),true⟩,⟨.assertEq (ap 0) (.imm 0),true⟩,
+  ⟨.assertEq (ap 0) (.imm (-1)),true⟩]
+
+private def firstArgs : List Instr := [
+  ⟨.assertEq (ap 0) (.binOp .add (ap (-1)) (.imm (-3))),true⟩,
+  ⟨.assertEq (ap 0) (.binOp .add (ap (-11)) (.imm 1)),true⟩,
+  push (-11),⟨.assertEq (ap 0) (.deref (ap (-3))),true⟩,
+  ⟨.assertEq (ap 0) (.binOp .add (ap (-14)) (.imm 12)),true⟩,
+  ⟨.assertEq (ap 0) (.binOp .add (ap (-15)) (.imm 23)),true⟩,
+  ⟨.assertEq (ap 0) (.doubleDeref (fp (-13)) 0),true⟩]
+
+private theorem setupBytes : setupWords = wordsOf (call (-717) :: (dummy ++
+    (call (-724) :: (firstArgs ++ [call 41])))) := by decide +kernel
+
+variable {g x : Nat} {output : Felt}
+
+private theorem argumentsStart (start : m x = some (Felt.ofNat' g))
+    (frame : 13 ≤ g) (ptr : m (g-13) = some output) (num : m output.val = some count)
+    (holds : AssertsHold m firstArgs ⟨b+733,x+10,g⟩) :
+    m (x+11) = some (Felt.ofNat' (g+1)) ∧ m (x+12) = m (g-11) ∧
+    m (x+14) = some (Felt.ofNat' (g+12)) ∧ m (x+15) = some (Felt.ofNat' (g+23)) ∧
+    m (x+16) = some count := by
+  obtain ⟨_,⟨v,d1,r1⟩,⟨w,d2,r2⟩,_,⟨p,d4,r4⟩,⟨q,d5,r5⟩,⟨n,d6,r6⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push,
+    DerefOrImm.eval, Operation.apply] at d1 r1 d2 r2 d4 r4 d5 r5 d6 r6
+  rw [rdAp _ _ _ _ _ x (by omega),start,Option.bind_some,Option.map_some,Option.some.injEq] at r1 r4 r5
+  rw [readFp (j := g-11) (by omega)] at r2
+  rw [readFp (j := g-13) (by omega),ptr,Option.bind_some,read0,num] at r6
+  cases r6
+  rw [rdAp _ _ _ _ _ (x+11) (by omega), ← r1, show Felt.ofInt 1 = Felt.ofNat' 1 by rfl,
+    ← Felt.ofNat'_add] at d1
+  rw [rdAp _ _ _ _ _ (x+12) (by omega)] at d2
+  rw [rdAp _ _ _ _ _ (x+14) (by omega), ← r4, show Felt.ofInt 12 = Felt.ofNat' 12 by rfl,
+    ← Felt.ofNat'_add] at d4
+  rw [rdAp _ _ _ _ _ (x+15) (by omega), ← r5, show Felt.ofInt 23 = Felt.ofNat' 23 by rfl,
+    ← Felt.ofNat'_add] at d5
+  rw [rdAp _ _ _ _ _ (x+16) (by omega)] at d6
+  exact ⟨d1,d2.trans r2.symm,d4,d5,d6⟩
+
+/-- For a nonempty loop the first load receives the actual provisional
+vector, the unmodified incoming range cursor and the two initializer tables.
+Both saved frames are determined by the executed calls. -/
+theorem first_task (code : Loaded m (b+723) setupWords)
+    (helper : Loaded m (b+6) OsValidateFrame.apWords) (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (frame : 13 ≤ g ∧ g < PRIME) (stack : x+20 < PRIME)
+    (ptr : m (g-13) = some output) (num : m output.val = some count) (more : count ≠ 0)
+    (run : RunIn m (InRange b 1182) k ⟨b+723,x,g⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (x+16) = some count ∧ m (x+17) = some (Felt.ofNat' g) ∧ m (x+18) = some (Felt.ofNat' (b+746)) ∧
+    m (x+20) = some (Felt.ofNat' (g+1)) ∧ m (x+21) = m (g-11) ∧
+    m (x+23) = some (Felt.ofNat' (g+12)) ∧ m (x+24) = some (Felt.ofNat' (g+23)) ∧
+    m (x+26) = some (Felt.ofNat' (x+19)) ∧ m (x+27) = some (Felt.ofNat' (b+801)) ∧
+    ∃ l, k = 27+l ∧ RunIn m (InRange b 1182) l ⟨b+587,x+28,x+28⟩ u := by
+  rw [setupBytes] at code
+  obtain ⟨getFp,moreCode⟩ := loaded_cons.mp code
+  obtain ⟨prev,at731⟩ := loaded_appendCode.mp moreCode
+  obtain ⟨apCall,at733⟩ := loaded_cons.mp at731
+  obtain ⟨args,send⟩ := loaded_appendCode.mp at733
+  obtain ⟨sv,ret,l,rfl,body⟩ := invoke (i := 723) (j := 6) (delta := -717)
+    (by omega) (by decide) (by decide) getFp ⟨by simp,by simp⟩ run out
+  have h := helper
+  rw [show OsValidateFrame.apWords = wordsOf [back, call (-1), get, back] by decide +kernel] at h
+  obtain ⟨l,rfl,next⟩ := returning (pc := b+6) (loaded_cons.mp h).1 sv ret body ⟨by simp,by simp⟩ out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+723+2 < PRIME by omega),
+    Nat.mod_eq_of_lt frame.2] at next
+  change RunIn m _ l ⟨b+725,x+2,g⟩ u at next
+  obtain ⟨_,l,rfl,rest⟩ := next.asserts (code := dummy) (by decide) (by decide) prev
+    (fun i hi => by have : i < 6 := hi; exact ⟨by simp; omega, by simp; omega⟩) out
+  change RunIn m _ l ⟨b+731,x+5,g⟩ u at rest
+  obtain ⟨_,l,rfl,advance⟩ := capture (atPc := 731) (delta := -724) (by decide) (by decide)
+    (by decide) apCall helper small (by omega) frame.2 rest out
+  change RunIn m _ l ⟨b+733,x+10,g⟩ u at advance
+  obtain ⟨holds,l,rfl,tail⟩ := advance.asserts (code := firstArgs) (by decide) (by decide) args
+    (fun i hi => by have : i < 11 := hi; exact ⟨by simp; omega,by simp; omega⟩) out
+  obtain ⟨vec,cur,names,sizes,tasks⟩ := argumentsStart sv frame.1 ptr num holds
+  change RunIn m _ l ⟨b+744,x+17,g⟩ u at tail
+  obtain ⟨⟨i,j,t⟩,l,rfl,⟨v,hv,first,pc,hp,ha,hf⟩,ready⟩ :=
+    tail.stepAt ⟨by simp,by simp⟩ out (ins := call 41) (by decide) (loaded_cons.mp send).1
+  change some (Felt.ofInt 41) = some v at hv
+  cases hv
+  change i = (b+785) % PRIME at hp
+  rw [Nat.mod_eq_of_lt (by omega)] at hp
+  change j = x+19 at ha
+  change t = x+19 at hf
+  subst i j t
+  obtain ⟨d0,d1,d3,d4,old,ret2,l,cost,go⟩ :=
+    dispatch (a := x+10) loop small (by omega) tasks more ready out
+  have : dummy.length = 3 := rfl
+  have : firstArgs.length = 7 := rfl
+  exact ⟨tasks,first,pc,d0.trans vec,d1.trans cur,d3.trans names,d4.trans sizes,old,ret2,l,by omega,go⟩
+
+/-- The first task's range argument is the provisional split copied into the
+initial vector by word 670 and then read at word 612. -/
+theorem first_input (split : Loaded m (b+670) splitWords)
+    (carryCode : Loaded m (b+612) carryWords) (bound : g+1 < PRIME)
+    (vec : m (x+20) = some (Felt.ofNat' (g+1)))
+    (init : RunIn m (InRange b 1182) k ⟨b+670,a,g⟩ u) (out : ¬InRange b 1182 u.pc)
+    {l ap : Nat} {t : Registers}
+    (load : RunIn m (InRange b 1182) l ⟨b+612,ap,x+28⟩ t) (away : ¬InRange b 1182 t.pc) :
+    m (x+37) = m g := by
+  let ins : Instr := ⟨.assertEq (fp 3) (.deref (fp 0)),false⟩
+  rw [show splitWords = ins.words by decide +kernel] at split
+  obtain ⟨_,_,_,⟨⟨y,d,r⟩,_⟩,_⟩ := init.stepAt ⟨by simp,by simp⟩ out (ins := ins) (by decide) split
+  rw [readFp (j := g+3) (by omega)] at d
+  change CellRef.read m ⟨b+670,a,g⟩ (fp 0) = some y at r
+  rw [readFp (j := g) (by omega)] at r
+  have eq := copy_range (f := x+28) (previous := g+1) carryCode (by omega) bound vec load away
+  exact eq.trans (d.trans r.symm)
+
+/-! ## Last task in a simple-loader invocation -/
+
+/-- Words 663–664 perform the relocation equality check. -/
+def relocateWords : List Int := [0x400b7ffd7fff7ffc, 0x208b7fff7fff7ffe]
+
+/-- Words 746–751 set up the call and read the final range pointer. -/
+def closingWords : List Int :=
+  [0x480a80007fff8000, 0x48127ffd7fff8000, 0x1104800180018000, -85,
+   0x40137ff97fff8022, 0x4802800280228000]
+
+private def copyDone : List Instr := [push (-8),push (-7),push (-6)]
+private def beforeMove : List Instr := [push 0,⟨.assertEq (ap 0) (.deref (ap (-3))),true⟩]
+private def move : Instr := ⟨.assertEq (fp (-4)) (.deref (fp (-3))),false⟩
+private def afterMove : List Instr := [
+  ⟨.assertEq (fp 34) (.deref (ap (-7))),false⟩,
+  ⟨.assertEq (ap 0) (.doubleDeref (fp 34) 2),true⟩]
+
+variable {vec final : Felt}
+
+private theorem empty (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (frame : g < PRIME) (bound : x+19 < PRIME)
+    (save : m (x+17) = some (Felt.ofNat' g)) (ret : m (x+18) = some (Felt.ofNat' (b+746)))
+    (ptr : m (a+1) = some vec) (cur : m (a+2) = some rc)
+    (zero : m (a+6) = some 0) (old : m (a+7) = some (Felt.ofNat' (x+19)))
+    (pc : m (a+8) = some (Felt.ofNat' (b+807)))
+    (run : RunIn m (InRange b 1182) k ⟨b+785,a+9,a+9⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (a+9) = some vec ∧ m (a+10) = some rc ∧
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+746,a+12,g⟩ u := by
+  rw [loopBytes] at loop
+  obtain ⟨jump,after⟩ := loaded_cons.mp loop
+  obtain ⟨last,at791⟩ := loaded_appendCode.mp after
+  rw [show emptyTask = copyDone ++ [back] by rfl] at last
+  obtain ⟨block,ret790⟩ := loaded_appendCode.mp last
+  have at799 := (loaded_appendCode.mp (loaded_cons.mp at791).2).2
+  have at805 := (loaded_appendCode.mp (loaded_cons.mp at799).2).2
+  have ret807 := (loaded_cons.mp (loaded_cons.mp at805).2).1
+  obtain ⟨l,rfl,first⟩ := branchAt (i := 785) (δ := 6) (off := -3) (by decide) jump
+    ⟨by simp,by simp⟩ (by omega) ((readFp (by omega)).trans zero) run out
+  rw [ite_eq_left rfl] at first
+  change RunIn m _ l ⟨b+787,a+9,a+9⟩ u at first
+  obtain ⟨holds,l,rfl,tail⟩ := first.asserts (code := copyDone) (by decide) (by decide) block
+    (fun i hi => by have : i < 3 := hi; exact ⟨by simp; omega, by simp; omega⟩) out
+  obtain ⟨⟨v,d0,r0⟩,⟨y,d1,r1⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push] at d0 r0 d1 r1
+  rw [readFp (j := a+1) (by omega),ptr] at r0
+  rw [readFp (j := a+2) (by omega),cur] at r1
+  cases r0; cases r1
+  rw [rdAp _ _ _ _ _ (a+9) (by omega)] at d0
+  rw [rdAp _ _ _ _ _ (a+10) (by omega)] at d1
+  change RunIn m _ l ⟨b+790,a+12,a+9⟩ u at tail
+  obtain ⟨l,rfl,rest⟩ := returning (pc := b+790) (f := a+7) (loaded_cons.mp ret790).1 old pc
+    tail ⟨by simp,by simp⟩ out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+807 < PRIME by omega),
+    Nat.mod_eq_of_lt bound] at rest
+  obtain ⟨l,rfl,done⟩ := returning (pc := b+807) (f := x+17) ret807 save ret rest ⟨by simp,by simp⟩ out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+746 < PRIME by omega),
+    Nat.mod_eq_of_lt frame] at done
+  exact ⟨d0,d1,l,done⟩
+
+private theorem relocation (code : Loaded m (b+746) closingWords)
+    (relocate : Loaded m (b+663) relocateWords)
+    (small : b+1182 < PRIME) (frame : g < PRIME) (bound : f+19 < PRIME)
+    (ptr : m (a+9) = some (Felt.ofNat' (f+19))) (cur : m (a+10) = some rc)
+    (stop : m (f+21) = some final)
+    (run : RunIn m (InRange b 1182) k ⟨b+746,a+12,g⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m g = some rc ∧ m (a+16) = some final ∧
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+752,a+17,g⟩ u := by
+  rw [show closingWords = wordsOf (beforeMove ++ (call (-85) :: afterMove)) by decide +kernel] at code
+  rw [show relocateWords = wordsOf [move,back] by decide +kernel] at relocate
+  obtain ⟨block,at748⟩ := loaded_appendCode.mp code
+  obtain ⟨send,last⟩ := loaded_cons.mp at748
+  obtain ⟨holds,l,rfl,next⟩ := run.asserts (code := beforeMove) (by decide) (by decide) block
+    (fun i hi => by have : i < 2 := hi; exact ⟨by simp; omega,by simp; omega⟩) out
+  obtain ⟨⟨v,d0,r0⟩,⟨y,d1,r1⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push] at d0 r0 d1 r1
+  rw [readFp (j := g) (by omega)] at r0
+  rw [rdAp _ _ _ _ _ (a+10) (by omega),cur] at r1
+  cases r1
+  rw [rdAp _ _ _ _ _ (a+12) (by omega)] at d0
+  rw [rdAp _ _ _ _ _ (a+13) (by omega)] at d1
+  change RunIn m _ l ⟨b+748,a+14,g⟩ u at next
+  obtain ⟨sv,ret,l,rfl,body⟩ := invoke (i := 748) (j := 663) (delta := -85)
+    (by omega) (by decide) (by decide) send ⟨by simp,by simp⟩ next out
+  obtain ⟨⟨i,j,t⟩,l,rfl,⟨⟨p,d,r⟩,hp,ha,hf⟩,rest⟩ :=
+    body.stepAt ⟨by simp,by simp⟩ out (ins := move) (by decide) (loaded_cons.mp relocate).1
+  change CellRef.read m ⟨b+663,a+16,a+16⟩ (fp (-3)) = some p at r
+  rw [readFp (j := a+13) (by omega), d1] at r
+  cases r
+  rw [readFp (j := a+12) (by omega), d0] at d
+  cases d
+  change i = b+664 at hp
+  change j = a+16 at ha
+  change t = a+16 at hf
+  subst i j t
+  obtain ⟨l,rfl,tail⟩ := returning (pc := b+664) (f := a+14)
+    (loaded_cons.mp (loaded_cons.mp relocate).2).1 sv ret rest ⟨by simp,by simp⟩ out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+748+2 < PRIME by omega),
+    Nat.mod_eq_of_lt frame] at tail
+  change RunIn m _ l ⟨b+750,a+16,g⟩ u at tail
+  obtain ⟨finish,l,rfl,done⟩ := tail.asserts (code := afterMove) (by decide) (by decide) last
+    (fun i hi => by have : i < 2 := hi; exact ⟨by simp; omega,by simp; omega⟩) out
+  obtain ⟨⟨p,d2,r2⟩,⟨q,d3,r3⟩,-⟩ := finish
+  simp only [Registers.afterAssert, incApBy, Bool.false_eq_true, ↓reduceIte, ResOperand.eval]
+    at d2 r2 d3 r3
+  rw [rdAp _ _ _ _ _ (a+9) (by omega),ptr] at r2
+  cases r2
+  rw [readFp (j := g+34) (by omega)] at d2
+  rw [readFp (j := g+34) (by omega),d2,Option.bind_some,Felt.val_ofNat',Nat.mod_eq_of_lt bound,
+    addr_eq (by omega),show (((f+19 : Nat) : Int)+2).toNat = f+21 by omega,Option.bind_some,stop] at r3
+  cases r3
+  rw [rdAp _ _ _ _ _ (a+16) (by omega)] at d3
+  exact ⟨r0,d3,l,done⟩
+
+/-- A single task leaves the loop with no further tasks. Two returns and
+the relocation instructions equate its original split to the validation
+cursor and supply both inputs of the bit check at word 752. -/
+theorem single_end (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+785) loopWords)
+    (code : Loaded m (b+746) closingWords) (relocate : Loaded m (b+663) relocateWords)
+    (small : b+1182 < PRIME) (frame : g < PRIME) (bound : x+47 < PRIME)
+    (one : m (x+16) = some 1)
+    (save : m (x+17) = some (Felt.ofNat' g)) (ret : m (x+18) = some (Felt.ofNat' (b+746)))
+    (old : m (x+26) = some (Felt.ofNat' (x+19))) (pc : m (x+27) = some (Felt.ofNat' (b+801)))
+    (self : m (x+30) = some (Felt.ofNat' (x+28))) (next : m a = some rc)
+    (stop : m (x+49) = some final)
+    (run : RunIn m (InRange b 1182) k ⟨b+656,a+1,x+28⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m g = some rc ∧ m (a+10) = some rc ∧ m (a+16) = some final ∧
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+752,a+17,g⟩ u := by
+  obtain ⟨vec,cur,l,rfl,at801⟩ :=
+    finishTask (parent := x+19) finish small (by omega) (by omega) self next old pc run out
+  obtain ⟨_,_,left,old2,pc2,l,rfl,at785⟩ := reduce (parent := x+19) loop small (by omega) one at801 out
+  rw [show (1 : Felt) + Felt.ofInt (-1) = 0 by decide +kernel] at left
+  obtain ⟨ptr,rc2,l,result⟩ :=
+    empty (x := x) loop small frame (by omega) save ret vec cur left old2 pc2 at785 out
+  obtain ⟨split,ended,rest⟩ := relocation (f := x+28) code relocate small frame (by omega)
+    ptr rc2 stop result out
+  exact ⟨split,rc2,ended,rest⟩
 
 end HairyCairoSpec.Trust.OsLoaderSelect

@@ -334,6 +334,23 @@ input at FP + 9 equals the preceding OS endpoint. When the new task is also a li
 execution, `adjacent` gives the equality required between consecutive task intervals.
 This addresses one continuing edge. It does not identify the first or last task in a proof.
 
+For a simple-loader invocation with exactly **one** direct OS task, `OsLoaderLink.single`
+constructs the range schedule itself. The count is read at the simple loader's output
+pointer. No inference from the number of unpacked pages is involved.
+
+| Words | One-task derivation |
+| --- | --- |
+| 670, 723–745 and 785–800 | `first_task` follows the setup, saved calls and branch to reach the load in 27 steps from 723. Its first vector, range cursor, names and widths come from the simple loader frame. |
+| 612 | `first_input` binds the OS input to the provisional split in that frame. |
+| 656–664, 785–807 and 746–751 | `single_end` follows the empty recursive branch and both returns. The relocation equates the initial split to the loader's post-validation cursor. It supplies both values entering the 64-bit check. |
+
+Thus the first OS pointer equals the pre-validation loader cursor plus eleven. The executed
+bit check and the public range guarantee then yield the range contract for this OS task.
+The remaining premises include the loader and OS instruction fragments and runs, bounded
+frames, count one, range consumption of the program load, pre- and post-processing and
+a total budget for non-task checks. A complete schedule for arbitrary task lists still
+needs the program loads, all edges and final return chain.
+
 Given a complete loader schedule, `task_range` needs only the index and matching vector
 addresses to identify the scheduled pair with these two endpoints. The resulting
 `range_chain` also needs the OS split, final pointer, updates, handoffs and ABI bindings.

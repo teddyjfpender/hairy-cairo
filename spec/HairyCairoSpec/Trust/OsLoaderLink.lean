@@ -258,4 +258,123 @@ theorem range_chain (h : Linked m b os a f z rc w B T E)
   rw [split] at handoff
   exact OsComposition.range_chain task checks exit handoff ports
 
+/-! ## A single ordinary OS task in the simple loader -/
+
+/-- Additional trace evidence for the one-task case. Task count comes from
+the simple loader's input, independently of any unpacked page count. The
+program load still has its own range cost, which can depend on its hash. -/
+structure Single (m : Memory) (b a x g : Nat) (received : Felt) (used : Nat) : Prop where
+  /-- Bounds on the simple-loader input slots. -/
+  room : 13 ≤ g
+  /-- The loop count read from the output header is one. -/
+  count : ∃ ptr : Felt, m (g-13) = some ptr ∧ m ptr.val = some 1
+  /-- The loader's range cursor on entry. -/
+  incoming : m (g-11) = some received
+  /-- Range consumption in the actual load, before task validation. -/
+  load : ∀ t, m (x+21) = some t → m (x+28) = some (t + Felt.ofNat' used)
+  /-- Consecutive steps with shared registers ending at the call preparation. -/
+  prefixRun : ∃ ai ap n k l,
+    RunIn m (InRange b 1182) n ⟨b+670,ai,g⟩ ⟨b+723,x,g⟩ ∧
+    RunIn m (InRange b 1182) k ⟨b+723,x,g⟩ ⟨b+612,ap,x+28⟩ ∧
+    RunIn m (InRange b 1182) l ⟨b+612,ap,x+28⟩ ⟨b+621,a,x+28⟩
+  /-- The initial provisional pointer copy. -/
+  provisional : Loaded m (b+670) splitWords
+  /-- Preparation for the loop. -/
+  setup : Loaded m (b+723) setupWords
+  /-- Copying the task's range input. -/
+  carry : Loaded m (b+612) carryWords
+  /-- Returning from the task. -/
+  finish : Loaded m (b+656) finishWords
+  /-- Branches and calls of the loop. -/
+  loop : Loaded m (b+785) loopWords
+  /-- Reading the final task vector. -/
+  closing : Loaded m (b+746) closingWords
+  /-- Relocating the split. -/
+  move : Loaded m (b+663) relocateWords
+  /-- The 64-bit check site. -/
+  site : Loaded m (b+752) OsLoader.beginWords
+  /-- The recursive 64-bit check. -/
+  test : Loaded m (b+769) OsLoader.testWords
+
+private theorem join {region : Nat → Prop} {s t u : Registers} {j k : Nat}
+    (left : RunIn m region j s t) (right : RunIn m region k t u) : RunIn m region (k+j) s u := by
+  induction left with
+  | done => exact right
+  | step inside step _ ih => exact RunIn.step inside step (ih right)
+
+variable {x used : Nat} {base stop received : Felt}
+
+private theorem endpoints (h : Direct m b os a (x+28) g z rc)
+    (one : Single m b a x g received used)
+    (task : Linked m b os a (x+28) z rc (Felt.ofNat' (g+23)) B T E) :
+    rc = received + Felt.ofNat' used ∧ B = rc + Felt.ofNat' 11 ∧ m (x+49) = some E ∧
+    m (z+338) = some B ∧ m (z+344) = some E ∧
+    ∃ k u, RunIn m (InRange (b+752) 33) k ⟨b+752,z+345,g⟩ u ∧ ¬InRange (b+752) 33 u.pc := by
+  have p := two_pow_251_lt_PRIME
+  obtain ⟨_,bound,frame⟩ := h.frame
+  have small := h.bounded.1
+  obtain ⟨ptr,read,count⟩ := one.count
+  obtain ⟨_,_,_,_,_,_,_,start,away,_⟩ := h.trace
+  obtain ⟨_,_,_,_,_,early,init,copy⟩ := one.prefixRun
+  have before := join copy start
+  have setup := join init before
+  obtain ⟨tasks,save,ret,vec,cur,_,_,old,pc,_⟩ :=
+    first_task one.setup h.loader.helper one.loop (by omega) ⟨one.room,by omega⟩
+      (by omega) read count (by decide) setup away
+  have initial := first_input one.provisional one.carry (by omega) vec (join early setup)
+    away before away
+  have gap := Option.some.inj (h.start.symm.trans (one.load received (cur.trans one.incoming)))
+  obtain ⟨_,_,_,_,_,_,_,first,last,_⟩ := task.check
+  change m (Felt.ofNat' (x+28+7) + Felt.ofNat' 2).val = some B at first
+  change m (Felt.ofNat' (x+28+19) + Felt.ofNat' 2).val = some E at last
+  rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at first last
+  obtain ⟨after,k,u,run,out⟩ := task.continuation
+  obtain ⟨split,left,right,l,tail⟩ := single_end (x := x) (a := z+328)
+    one.finish one.loop one.closing one.move (by omega) (by omega) (by omega)
+    tasks save ret old pc h.self after last run out
+  have eq := Option.some.inj (first.symm.trans (initial.trans split))
+  obtain ⟨cut,t,_,steps,_,finish⟩ := tail.split (InRange (b+752) 33)
+  refine ⟨gap,eq,last,by rw [eq]; exact left,right,cut,t,steps.mono (fun _ h => h.1),?_⟩
+  rcases finish with done | ⟨rfl,_⟩
+  · exact done
+  · intro here
+    apply out
+    unfold InRange at *
+    omega
+
+/-- In this one-task case no `Frames`, pointer order, task length or bit
+check witness is supplied. The public range guarantee and surrounding
+non-task consumption bounds remain explicit. The returned vector must
+still be related to the final public stop by the later output processing. -/
+theorem single (h : Direct m b os a (x+28) g z rc)
+    (one : Single m b a x g received used)
+    (outer : RcSegment m base.val stop.val)
+    (enter : received = base + Felt.ofNat' pre)
+    (leave : ∀ e, m (x+49) = some e → stop = e + Felt.ofNat' post)
+    (budget : base.val + pre + (used+11) + 2^64 + post ≤ PRIME) :
+    ∃ B T E, Linked m b os a (x+28) z rc (Felt.ofNat' (g+23)) B T E ∧
+      B = rc + Felt.ofNat' 11 ∧ RcSegment m B.val E.val := by
+  obtain ⟨B,T,E,task⟩ := linked h
+  obtain ⟨gap,split,last,left,right,k,u,steps,out⟩ := endpoints h one task
+  let r : OsRange := ⟨base,stop,received,E,B,fun i => if i = 0 then B else E,fun _ => E,
+    fun _ => (rc + Felt.ofNat' 2).val⟩
+  have frames : OsTaskRange.Frames m b 1 r (fun i => if i = 0 then received else B)
+      (fun _ => used) pre post (fun _ => vectors (x+28) (Felt.ofNat' (g+23))) := by
+    have p := two_pow_251_lt_PRIME
+    have room := h.stack.2.2
+    refine ⟨outer,h.bounded.1,enter,leave E last,?_,rfl,rfl,rfl,fun i _ => ?_,rfl,
+      h.loader.validator,?_,one.site,one.test,
+      ⟨z+345,g,k,u,⟨by omega,by omega⟩,left,right,steps,out⟩⟩
+    · simpa only [r,total,OsTaskRange.cost,Nat.zero_add] using budget
+    · rfl
+    · intro i lt
+      have : i = 0 := by omega
+      subst i
+      change OsTaskRange.Check m b (received + Felt.ofNat' used) B B E _
+      rw [← gap]
+      have check := task.check
+      rw [← split] at check
+      exact check
+  exact ⟨B,T,E,task,split,OsTaskRange.task_range frames (i := 0) (by decide)⟩
+
 end HairyCairoSpec.Trust.OsLoaderLink
