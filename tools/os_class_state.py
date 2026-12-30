@@ -189,14 +189,13 @@ def archived_compiler(directory, release):
     return binary
 
 
-def recompile(args, key, casm, singleton, compiler=None):
-    source = identity.read(args.sierra, key)
+def recompile(args, source, casm, singleton, compiler=None):
+    """Compile the same Sierra object whose hash was just checked."""
     expected = identity.compiled_input(casm).copy()
     if singleton:
         same("singleton length", expected.pop("bytecode_segment_lengths"), [len(expected["bytecode"])])
     table = corpus.class_table(expected)
     same("source selectors", identity.selectors(source), set(table[2]))
-    same("Sierra hash", word(identity.query(args.oracle, "class-hash", source)), word(key))
     with tempfile.TemporaryDirectory() as directory:
         src, out = (Path(directory) / name for name in ("source.json", "compiled.json"))
         src.write_bytes(canonical(dict(source, abi=json.loads(source["abi"]))))
@@ -352,46 +351,64 @@ def verify_addresses(directory, entries, classes, roots, url):
                 **count_links(entries, classes, addresses))
 
 
-def verify(args):
+def verify_legacy(cache, classes):
+    legacy = [key for key, (old, _, _) in sorted(classes.items()) if old]
+    for key in legacy:
+        same("legacy class", legacy_hash(identity.read(cache, key)["legacy"]), key)
+    return len(legacy)
+
+
+def verify_classes(args, checked, roots, report=None):
+    """Recompute the entire identity inventory when the caller supplies no standalone report."""
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"])
     same("oracle", subprocess.check_output([args.oracle, "version"], text=True).strip(), identity.VERSION)
-    height, classes, entries = identity.checked_inventory(args.cache)
-    report = json.loads(args.identity.read_bytes())
-    same("identity height", report["height"], height)
-    same("identity oracle", report["oracle"], identity.VERSION)
-    data = report["classes"]
-    inventory = identity.summarize(classes, entries, data)
-    same("identity digest", inventory["results_sha256"], identity.RESULTS_SHA256)
-    roots = boundaries(args.cache, args.proofs, args.starknet)
+    height, classes, entries = checked
+    keys = sorted(k for k, (old, _, _) in classes.items() if not old)
+    data = {}
+    if report is not None:
+        same("identity height", report["height"], height)
+        same("identity oracle", report["oracle"], identity.VERSION)
+        data = report["classes"]
+        same("identity digest", identity.summarize(classes, entries, data)["results_sha256"], identity.RESULTS_SHA256)
     same("root heights", set(roots), set(entries) | {min(entries) - 1})
-    leaves = class_leaves(args.proofs, height, roots[height], sorted(data), args.starknet)
+    leaves = class_leaves(args.proofs, height, roots[height], keys, args.starknet)
     calls = Counter(row[0] for rows in entries.values() for row in rows)
     selected, disputed, historical = {}, {}, {}
     compilers = {v: archived_compiler(args.archived_compilers, v) for v in ARCHIVED} if args.archived_compilers else {}
-    for key in sorted(data):
+    for i, key in enumerate(keys, 1):
         singleton = len(classes[key][1].heads) == 1
+        casm = identity.read(args.cache, key)
+        archived = compilers.get(casm["compiler_version"]) if compilers else None
+        if report is None or singleton or args.rebuild_all or archived:
+            source = identity.read(args.sierra, key)
+            if report is None:
+                data[key] = identity.check(args.oracle, key, source, casm, classes[key])
+            else:
+                same("Sierra hash", word(identity.query(args.oracle, "class-hash", source)), word(key))
         candidates = {"inventory": data[key]["compiled"]}
-        if singleton or args.rebuild_all or compilers:
-            casm = identity.read(args.cache, key)
         if singleton or args.rebuild_all:
-            rebuilt = recompile(args, key, casm, singleton)
+            rebuilt = recompile(args, source, casm, singleton)
             if singleton:
                 candidates["rebuilt_leaf"], sierra = rebuilt
                 disputed[key] = dict(sierra=sierra, rpc_compiler=casm["compiler_version"],
                                      words=len(casm["bytecode"]), nodes=calls[key], candidates=candidates)
         selected[key] = choose(key, leaves[key], candidates)
         same("class representation", selected[key]["representation"], "rebuilt_leaf" if singleton else "inventory")
-        if compilers and casm["compiler_version"] in compilers:
+        if archived:
             release = casm["compiler_version"]
-            hashes, sierra = recompile(args, key, casm, singleton, compilers[release])
+            hashes, sierra = recompile(args, source, casm, singleton, archived)
             choice = choose(key, leaves[key], {"archived": hashes})
             same("archived compiler hash", choice["compiled_hash"], selected[key]["compiled_hash"])
             historical[key] = dict(compiler=release, sierra=sierra, nodes=calls[key], words=len(casm["bytecode"]))
+        if i % 10 == 0 and (args.rebuild_all or report is None):
+            print(f"Verified {i}/{len(keys)} Sierra classes", file=sys.stderr)
+    inventory = identity.summarize(classes, entries, data)
+    same("identity digest", inventory["results_sha256"], identity.RESULTS_SHA256)
     summary = dict(first=min(entries), last=height, headers=len(entries), boundaries=len(roots),
                    classes_tree_root=roots[height]["classes_tree_root"], classes=len(selected),
                    rebuilt=len(data) if args.rebuild_all else len(disputed),
                    singleton_differences=len(disputed), singleton_nodes=sum(calls[k] for k in disputed),
-                   rpc_nodes=inventory["matched_casm_nodes"], excluded_legacy_nodes=inventory["excluded_legacy_nodes"],
+                   rpc_nodes=inventory["matched_casm_nodes"], excluded_legacy_nodes=inventory.get("excluded_legacy_nodes", 0),
                    selected_sha256=hashlib.sha256(canonical(selected)).hexdigest())
     modular = modular_entries(classes, entries)
     summary.update(modular_declarations=len(modular), modular_nodes=sum(len(row["rpc_nodes"]) for row in modular))
@@ -401,13 +418,17 @@ def verify(args):
         require(disputed.keys() <= historical.keys(), "historical rebuild missed a disputed class")
         summary.update(archived_compilers=dict(by_version), archived_nodes=sum(r["nodes"] for r in historical.values()))
     if args.addresses:
-        legacy = [key for key, (old, _, _) in sorted(classes.items()) if old]
-        for key in legacy:
-            same("legacy class", legacy_hash(identity.read(args.cache, key)["legacy"]), key)
-        summary["legacy_identifiers"] = len(legacy)
+        summary["legacy_identifiers"] = verify_legacy(args.cache, classes)
         summary["direct_addresses"] = verify_addresses(args.addresses, entries, classes, roots, args.starknet)
     return dict(summary=summary, classes=selected, disputed=disputed, modular=modular, historical=historical,
-                execution_correspondence="unchecked")
+                inventory=inventory, execution_correspondence="unchecked")
+
+
+def verify(args):
+    checked = identity.checked_inventory(args.cache)
+    report = json.loads(args.identity.read_bytes())
+    roots = boundaries(args.cache, args.proofs, args.starknet)
+    return verify_classes(args, checked, roots, report)
 
 
 def main():

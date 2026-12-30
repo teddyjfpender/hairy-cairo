@@ -81,6 +81,10 @@ transaction, receipt, event and state diff commitments for every block. It inclu
 12 Invoke payloads whose complete proof facts required a second source. None of
 these hashes alone establishes the order of calls inside a transaction.
 
+To check the public data together against a single cache, use the
+[qualification command](os-qualify.md). Its checkpoint mode measures the public
+evidence alone. Its execution mode also requires fresh verification of each PIE.
+
 ## Generate and check execution artifacts
 
 The default [generation plan](os-generate.md#select-inputs) selects the 100 blocks with the most reported invocation nodes, breaking

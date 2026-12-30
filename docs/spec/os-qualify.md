@@ -1,0 +1,122 @@
+# Check the public inputs and measure a December VM sample
+
+[The qualification command](../../tools/os_qualify.py) runs the public
+checks on one cache. Its live mode also requires fresh secure replays of
+the supplied PIEs. A report is an observation. It cannot approve a
+release, certify a deployment or discharge any of O1–O6.
+
+## Prepare the inputs
+
+Use the pinned [OS Python environment](os-replay.md#reproduction) and a
+trusted `hc-oracle` from the checkout. Keep the following caches outside
+the checkout. The individual checks can populate them from the archive
+RPC and sequencer. The qualification command itself requires every public
+input locally, even in live mode.
+
+| Input | Default | Preparation |
+| --- | --- | --- |
+| Blocks, transactions, traces and compiled classes | `--cache` | [December corpus](os-corpus.md#reproduce-the-inventory) |
+| Sierra, including the exact ABI string | `CACHE/sierra` | [Class identity](os-class-identity.md#reproduction) |
+| Global roots and class multiproofs | `CACHE/proofs` | [Class state](os-class-state.md#reproduction) |
+| Contract multiproofs | `CACHE/address-proofs` | [Class state with addresses](os-class-state.md#contract-addresses-and-legacy-classes) |
+| State diffs, older headers, extra proof facts and unchanged slots | `CACHE/updates` | [Block commitments](os-block-commitments.md#reproduction) |
+| Archived executables | `--archived-compilers` | [Compiler releases 2.6.0 and 2.7.0](os-class-state.md#rebuilding-with-the-two-historical-compiler-releases) |
+
+Override the four subdirectories with `--sierra`, `--proofs`, `--addresses`
+and `--updates`. Use separate, stable directories and regular input files.
+A previous identity report, a saved PIE report or a checkpoint cannot
+substitute for any stage.
+
+## Offline checkpoint
+
+```sh
+python3 -I tools/test_os_qualify.py
+"$os_python" -I tools/os_qualify.py --checkpoint --cache "$cache" \
+  --oracle "$oracle" --archived-compilers "$directory" \
+  --report "$work/public-checkpoint.json"
+```
+
+The checker validates the [inventory](os-corpus.md) once. It passes those
+same class tables and ordered calls to the subsequent checks. It rehashes
+the [dispatch contexts](../../tools/os_dispatch.py), all four header
+commitments, the header chain and both state subtrees at every boundary.
+It checks the Sierra identifiers and both compiled hash candidates on
+the same in-memory inputs used for recompilation. The run requires all
+154 current rebuilds, the ten applicable archived rebuilds, a unique
+state-selected representation for every Sierra class, the eleven legacy
+identifiers and the full direct-call address checks. The committed class
+root remains constant throughout the observed interval.
+
+The command fingerprints the five checked-in pins, public cache inputs,
+compilers, oracle, runner and candidate archives under logical names.
+It checks file membership and metadata across stages and rehashes the files
+before success. A changed input invalidates the run. This guards against
+mixing results from different cache revisions. Use trusted binaries, an
+unchanged checkout and a private working directory. The checks cannot
+attest the toolchain or isolate hostile concurrent writers.
+
+## Live measurement
+
+Supply disjoint trusted archives produced for the pinned OS. Build the
+runner and Lean modules described in [the replay instructions](os-replay.md#reproduction).
+Use credential-free archive providers. Repeat `--eth` for additional providers.
+The command rechecks the public gates before the first replay.
+
+```sh
+"$os_python" -I tools/os_qualify.py --cache "$cache" \
+  --oracle "$oracle" --archived-compilers "$directory" \
+  --runner "$runner" --eth "$eth" --starknet "$url" \
+  --report "$work/live-sample.json" --pie "$work"/verified/*/pie.zip
+```
+
+Each PIE goes through [the integrated verifier](os-replay.md#one-json-report-from-hc)
+with live Starknet boundaries, archived and finalized Ethereum getters,
+the finalized verifier route, secure replay, Lean checks, reference
+builtin records and modular batches. Add `--require-complete` to reject
+any missing builtin outputs. Otherwise the per-PIE evidence identifies
+the proposed completions and their scope. Modular contract coverage remains
+excluded in both modes.
+
+The observer reads the [ten output words][header] from that same replay.
+It checks both roots, heights and block hashes against the rehashed chain.
+The [direct OS marker][direct] must be zero and the configuration hash must
+match the one reconstructed from the pinned Core output. Both serialization
+flags must be bits. The observed Core call used an aggregator. Those flags
+need not equal its flags and its nonzero OS marker does not belong in a
+direct PIE. This comparison does not identify any PIE as an inner task
+of that aggregator.
+
+The class observer uses the committed segmentation. In particular the four
+positive RPC singletons matched unsegmented leaves. Those bodies must be
+present verbatim and cannot use a skip marker. The observer checks code
+regions, executed PCs, offsets and builtin order, then compares invocation
+identities and transaction, caller, contract, calldata and return spans.
+The [limits of the corpus comparison](os-corpus.md#generate-and-check-execution-artifacts)
+still apply, including missing reverted subtrees. A discrepancy aborts the
+measurement. A plan, a trace count and a historical archive contribute no
+verified calls.
+
+## Interpret the JSON
+
+Standard output carries one `hc.os.qualify.v1` record. Progress goes to
+standard error. The optional report file must be new. Check the exit code,
+`status`, `mode`, and the individual `gates`. Operational failures report
+the stage and exception type without recording endpoint errors.
+
+| Status | Exit | Meaning |
+| --- | ---: | --- |
+| `public_checkpoint` | 0 | All public checks passed. VM, volume and branches are `not_run`. |
+| `vm_sample_passed` | 0 | Public checks, live verification, volume and branch gates all passed for this sample. |
+| `failed` | 1 | A required check failed or a measurement fell below target. Unrun checks stay `not_run`. |
+
+The volume gate requires 100 disjoint block heights and 10,000 verified
+calls. The [branch gate](os-corpus.md#require-observed-branches-separately-from-volume)
+independently requires returned, failed, legacy and empty-slot calls,
+contract and library syscalls, deployments and replacements. The pinned
+RPC interval has no empty-slot calls or class replacements. A small pilot
+can yield useful checked evidence while failing both targets. Successful
+public stages never set `vm_qualified` on their own. The report leaves
+owner review, deployment correspondence and finished-call premises open.
+
+[header]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/output.cairo#L157-L173
+[direct]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/os_utils.cairo#L121-L177

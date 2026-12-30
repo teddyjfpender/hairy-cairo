@@ -394,12 +394,12 @@ def previous_headers(cache, updates, url, parent, old_hash):
     return history
 
 
-def verify(cache, updates, url, feeder):
+def verify(cache, updates, url, feeder, *, checked=None):
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"])
     output = json.loads(corpus.BINDING.read_text())["output"]
     before, after, parent, last, old, new = map(word, output[:6])
     config = word(output[7])
-    height, _, entries = identity.checked_inventory(cache)
+    height, _, entries = identity.checked_inventory(cache) if checked is None else checked
     same("last height", height, last)
     fetch_updates(updates, parent + 1, last, url)
     history = previous_headers(cache, updates, url, parent, old)
