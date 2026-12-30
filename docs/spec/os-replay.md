@@ -232,8 +232,26 @@ For a trace checked with `--lean`, [modularChain](../../checker/HairyCairoChecke
 uses the segment endpoints from the recovered schedule, the very same field-addressed
 memory as the CPU, and the full [batch predicate](../../spec/HairyCairoSpec/Trust/OsBatch.lean).
 A checked header can refer beyond the end of a call's slice. Missing referenced
-cells fail. The success and failure lemmas still need their actual Sierra relation,
-layout, modulus and range premises. No new class or receipt type is admitted.
+cells fail.
+
+[OsCircuits](../../checker/HairyCairoChecker/Starknet/OsCircuits.lean) relates
+the resulting contracts to one indexed visit on that same total memory.
+
+* `atPointer` uses the range and pointer chains to locate an aligned whole
+  record in the call's interval. It applies the full segment contract there.
+* `success` supplies both batch contracts to `Circuit.evaluated` when both
+  header addresses lie within that visit. It recovers the output and each
+  declared gate equation. It requires both locations even for an empty table.
+* `failed` supplies the extra multiplication header and the three RangeCheck96
+  contracts used by `Circuit.failed_gate`. The failure token and strict comparison
+  are separate premises.
+
+The two implications require a loaded descriptor, its bounds, the actual
+Sierra branch relations, modulus conditions and the indicated locations.
+An enclosing call can succeed while a circuit takes its failure branch.
+A movement of either pointer supplies no evidence of that choice. The
+finished-call checker still excludes the circuit uses and no receipt type
+or trust policy changes.
 
 The three-block sample at 15,627,905 passed with 522 proposed output cells
 (466 Poseidon and 56 bitwise). All 785,807 CPU transitions, the ten calls
@@ -262,7 +280,7 @@ the command before report creation. There is no fallback to a newer block.
 
 At Ethereum block 26,739,295
 (`0x6d627f6b923f23700619f506d276644e99b15bee0ce7f9048fc91d91bd04ca96`),
-the dRPC comparison matched six getters, 17 storage positions, 19 distinct
+both dRPC and PublicNode independently returned the same results for six getters, 17 storage positions, 19 distinct
 runtime addresses and 1,182 bootloader words. This includes the Core config,
 verifier pointer, both proxy hops, the selected CPU at index seven and twelve
 CPU dependencies. The page registry is shared. The same loader words must

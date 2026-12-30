@@ -203,6 +203,7 @@ import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.OsTrace
 import HairyCairoChecker.Starknet.OsWindows
 import HairyCairoChecker.Starknet.OsObserved
+import HairyCairoChecker.Starknet.OsCircuits
 import HairyCairoChecker.Starknet.Report
 import HairyCairoChecker.Contract.Report
 import HairyCairoChecker.Contract.Calls
