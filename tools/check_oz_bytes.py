@@ -3,7 +3,7 @@
 The original and optimized classes are supplied by check_openzeppelin.py. Each code image is checked once.
 For each successful or panicking frame, Lean checks the public words and CPU reads on the
 sparse image and recovers the Sierra execution under a checked chain of System replies.
-Host exchanges and the returned data use the completed memory.
+The exact host exchanges, returned data and step count must agree on every memory extension.
 It compares the derived result and journal with the typed model, replays the host in order, and
 checks the committed storage and events. For the same files and image, the general source
 comparison must also accept all 16 ordinary selectors. The three metadata paths have separate
@@ -306,6 +306,7 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     require(answer["entries"] == len(job["external"]) + len(job["constructor"]) == 19 and
             answer["gasCeiling"] == GAS, f"OBL-BYTE: {label} entry coverage or gas bound")
     check_methods(label, answer.get("ordinary"))
+    require(answer["readerControls"] == 59, f"OBL-BYTE: {label} sparse result controls")
     require(answer["sourceControls"] == len(altered), f"OBL-BYTE: {label} altered sources")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
     reasons = dict(zip(bad, answer["rejected"], strict=True))
@@ -324,7 +325,8 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     print(f"metadata {label}: {len(answer['ordinary'])} ordinary source comparisons, "
           f"{len(cases)} scenarios, {frames} frames, {panics} panics, "
           f"{executions} Sierra executions, {steps} checked machine steps, "
-          f"{len(bad)} changed witnesses and {len(altered)} changed sources refused", flush=True)
+          f"{len(bad)} changed witnesses, {len(altered)} changed sources and "
+          f"{answer['readerControls']} missing reader cells refused", flush=True)
 
 
 def check(runner: Runner, keep: Path, work: Path) -> None:

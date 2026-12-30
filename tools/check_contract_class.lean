@@ -22,7 +22,7 @@ all premises of `Contract.OpenZeppelin.summarized` for the run, and the answer h
 With `metadata` each call is replayed from memory under its actual selector. The host connects
 the calls by their committed worlds. The test compares the final watched cells and notices too.
 The driver checks the code with `certifyCode` and every machine execution and receipt with
-`ByteWitness.verify`, requiring explicit public words and all CPU reads even for zero values.
+`ByteWitness.verify`, requiring explicit public words, CPU reads, records and output data.
 Each frame must agree with the three methods lowered from the supplied
 source and yield a Sierra execution under the checked dispatch table, actual memory and gas.
 The same files and image must pass all sixteen ordinary source comparisons down to CASM.
@@ -504,7 +504,7 @@ private def byteNet : Net := ⟨[], [], fun _ _ _ _ => ⟨0, by decide⟩⟩
 private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
     (ctx : ReplyChain.Context f.sierra pair.target.code.md)
     {files : V1.Contract.ByteSource.Files}
-    (proof : V1.Contract.ByteSource.Certificate files f.sierra pair.source pair.target byteGas)
+    (proof : V1.Contract.ByteSource.Coverage files f.sierra pair.source pair.target byteGas)
     (F : Trust.AirFns)
     (w : World) (j : Json) : Except String (World × Nat) := do
   let kind ← j.getObjValAs? String "kind"
@@ -519,9 +519,9 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
   let fp := s.layout.fp
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
-  let ⟨r, v, _⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
-  let ⟨_⟩ ← v.fromSession proof.session
-  let ⟨_⟩ ← proof.observe v
+  let ⟨r, v, _, stable⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
+  let ⟨_⟩ ← v.fromSession proof.certificate.session
+  let ⟨_⟩ ← proof.replay v stable
   if kind == "external" then
     let ⟨_⟩ ← v.fromChain ctx
     pure ()
@@ -537,7 +537,7 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
 private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
     (ctx : ReplyChain.Context f.sierra pair.target.code.md)
     {files : V1.Contract.ByteSource.Files}
-    (proof : V1.Contract.ByteSource.Certificate files f.sierra pair.source pair.target byteGas)
+    (proof : V1.Contract.ByteSource.Coverage files f.sierra pair.source pair.target byteGas)
     (F : Trust.AirFns) (j : Json) : Except String Json := do
   let address ← key (bounded _) j "address"
   let mut w : World := {}
@@ -578,6 +578,32 @@ private def byteSourceControls (files : V1.Contract.ByteSource.Files) (j : Json)
     need (!HairyCairoSpec.Contract.Metadata.Source.accepts changed) "metadata source mutation accepted"
   return controls.length
 
+/-- Isolate the result decoder from the CPU checks. Every cell of these
+small System records is required, including zero-valued data behind pointers.
+The third case exercises all five variable spans of execution info. -/
+private def byteReaderControls : Except String Nat := do
+  let event : Array Felt := #[text "EmitEvent", 90, 8, 9, 9, 10, 80, 0, 0, 0, 0]
+  let failure : Array Felt := #[text "StorageRead", 90, 0, 0, 80, 1, 8, 9, 0, 0]
+  let info : Array Felt := #[
+    text "GetExecutionInfo", 90, 80, 0, 5,
+    10, 13, 0, 0, 0,
+    0, 0, 0,
+    0, 0, 0, 32, 33, 0, 0, 0, 33, 34, 0, 34, 35, 0, 0, 35, 36, 36, 37,
+    0, 0, 0, 0, 0, 0]
+  let cases : List (Array Felt × List Felt × Ending) :=
+    [(event, [70, 8, 0, 10, 11], .returned [0]),
+     (failure, [70, 8, 1, 9, 10], .panicked [0]),
+     (info, [70, 5, 0, 37, 38], .returned [0])]
+  let mut checked := 0
+  for (image, result, ending) in cases do
+    let shown := readRun (visible image (fun _ => true)) 0 result
+    need (shown.1.length == 1 && shown.2 == ⟨ending, 70⟩) "invalid sparse reader control"
+    for a in List.range image.size do
+      let sparse := visible image (fun k => k != a)
+      need ((readRun sparse 0 result).2 == unreadable) s!"sparse reader accepted missing word {a}"
+      checked := checked + 1
+  return checked
+
 private def byteCases (f : Files) (external constructor handlers : List Point) (j : Json) : Except String Json := do
   for rows in [external, constructor] do
     need (rows.map Prod.fst).Nodup "duplicate metadata selector"
@@ -593,23 +619,24 @@ private def byteCases (f : Files) (external constructor handlers : List Point) (
   | .error why => need (why.endsWith "class: no answer about this entry point") "unexpected empty survey result"
   | .ok _ => throw "metadata coverage accepted without any ordinary CASM evidence"
   let sourceControls ← byteSourceControls files j
+  let readerControls ← byteReaderControls
   let ctx ← ReplyChain.prepare f.sierra code.md (external.filterMap fun x => f.sierra.funcs[x.2.1]?)
   let F ← key hashes j "hashes"
   let cases ← (← j.getObjVal? "cases").getArr?
   need (!cases.isEmpty) "no metadata cases"
   let mut results := #[]
   for c in cases do
-    match byteCase f pair h ctx proof F c with
+    match byteCase f pair h ctx complete F c with
     | .ok result => results := results.push result
     | .error why => throw s!"metadata case {results.size}: {why}"
   let mut rejected := #[]
   for c in ← (← j.getObjVal? "controls").getArr? do
-    match byteCase f pair h ctx proof F c with
+    match byteCase f pair h ctx complete F c with
     | .ok _ => throw s!"metadata control {rejected.size} was accepted"
     | .error why => rejected := rejected.push (Json.str why)
   return Json.mkObj [("ok", true), ("cases", Json.arr results), ("rejected", Json.arr rejected),
     ("entries", external.length + constructor.length), ("gasCeiling", byteGas.val),
-    ("sourceControls", sourceControls), ("ordinary", Lean.toJson (linked.map (·.name)))]
+    ("sourceControls", sourceControls), ("readerControls", readerControls), ("ordinary", Lean.toJson (linked.map (·.name)))]
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")

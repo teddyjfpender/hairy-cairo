@@ -1033,15 +1033,20 @@ The three remaining selectors have three linked checks.
   the selector, entry, placement and machine execution. It requires every public cell and every CPU read
   to be present in the proposed memory, including words with value zero.
   [Concrete.Checked.firstReturn](../../checker/HairyCairoChecker/Starknet/Concrete.lean) gives the same
-  first return, step count and final registers on any extension of that sparse memory. The host trace and
-  result decoder still use the completed memory, with missing words read as zero.
+  first return, step count and final registers on any extension of that sparse memory.
+  The additional check in `Concrete.observe` reads the System records, referenced spans and return values
+  directly from the sparse memory. `Concrete.read_extension` proves that a successful read gives exactly
+  the same trace, data and gas on every extension. The builtin and price rules still apply to the selected
+  completion. A different completion could violate those rules.
   [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
   checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
   and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
   settlement and a bound of 2^48 machine steps. `ByteSource.Certificate.observe` also relates that execution to the
   script from the supplied files, on the same exchanges, ending and committed world. It identifies the selected
-  declaration in the source reader by its name, kind and selector.
+  declaration in the source reader by its name, kind and selector. `Coverage.replay` combines these results.
+  Every extension yields the same script execution, Sierra outcome and committed state when the result is
+  decoded at the first return.
 
 [The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
 A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
@@ -1086,11 +1091,14 @@ The metadata receipt check has further restrictions. The model excludes internal
 For getters with empty calldata and a stored length below 2^32, the checker refuses a trace with fewer
 exchanges than the declared number of full words, even on an early failure.
 
-The metadata replay checks gave the following counts for the pinned class.
+The full replay with sparse CPU reads gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
 The source controls make 12 changes to the actual Cairo files. They exercise swapped arguments, wrong fields,
 a different mixin, a changed mint call, bad credit arithmetic and altered event keys. Each mutated
-file set must still parse and fail the route check.
+file set must still parse and fail the route check. Two of the changed witnesses delete zero-valued words
+from the code and stack. Three separate controls isolate the result decoder from the CPU check. They delete
+each of 59 words in turn from an event, a failed storage read and an execution information record, including
+payloads reached through pointers and the final return or panic data.
 
 | Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
 | --- | ---: | ---: | ---: | ---: | ---: |

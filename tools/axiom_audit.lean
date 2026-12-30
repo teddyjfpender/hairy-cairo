@@ -258,6 +258,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_constructor
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_getter
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_panic
+#print axioms HairyCairoChecker.V1.Contract.ByteWitness.verify
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Coverage.replay
 #print axioms HairyCairoChecker.V1.Contract.ByteWitness.Verified.sierra
 #print axioms HairyCairoChecker.V1.Starknet.ReplyChain.exactCharge
 #print axioms HairyCairoChecker.V1.Starknet.ReplyChain.exactWithdrawal

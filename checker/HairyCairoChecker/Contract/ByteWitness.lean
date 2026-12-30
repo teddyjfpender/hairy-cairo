@@ -11,7 +11,8 @@ requests and result from that memory and uses the very same frame, trace, outcom
 and builtin functions in the metadata and host checks. A claimed result or a
 caller-supplied list of exchanges cannot stand in for running the checker.
 The replay checks each CPU read and public word against the supplied presence
-mask. The trace and return decoder still use the completed memory.
+mask. It reads the trace and return data on this sparse image too, and proves
+that every extension gives the same answers.
 The replay is specific to a frame and a memory. `Verified.sierra` requires
 the universal class certificate. `Verified.fromSession` checks the actual
 System chain, entry gas, guarded type table and required pointer plans.
@@ -111,19 +112,21 @@ def Verified.fromChain {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} {
 
 /-- Check a metadata receipt and its sparse CPU execution as one witness.
 Both proofs refer to the same trace, outcome and exact step count. A missing
-word cannot serve as zero for an instruction, operand or public cell. -/
+word cannot serve as zero for an instruction, operand, public cell, host
+record or returned value. -/
 def verify (F : Trust.AirFns) (a : Class Gas.Costs) (b : Class Artifact)
     (h : Whole p a.code b.code) (n : Net) (i : Frame cap) (s : Seat)
     (cells : Array Felt) (fuel : Nat) (w : World) (written : Nat → Bool) :
     Except String {r : Record // Verified F p a b n i s cells w r ∧
-      V1.Starknet.Concrete.Checked F p a b i s cells written (r.trace, r.outcome, r.steps)} := do
+      V1.Starknet.Concrete.Checked F p a b i s cells written (r.trace, r.outcome, r.steps) ∧
+      V1.Starknet.Concrete.Determined F p b i s cells written (r.trace, r.outcome, r.steps)} := do
   let ⟨selected⟩ ← select p a b i
-  let ⟨x, run⟩ ← V1.Starknet.Concrete.verify F p a b ⟨h.enclosed.checked, h.enclosed.complete⟩
+  let ⟨x, run, stable⟩ ← V1.Starknet.Concrete.observe F p a b ⟨h.enclosed.checked, h.enclosed.complete⟩
     h.priced i s cells written fuel
   match verdict : ByteReceipt.check (profile F) n i w x.1 x.2.1 with
   | none => throw "OBL-BYTE-RECEIPT: exchange, ending or host state differs"
   | some post =>
     return ⟨⟨x.1, x.2.1, x.2.2, post⟩,
-      ⟨h, selected, run.fits, run.shown, run.conforms, verdict, ByteReceipt.check_sound verdict⟩, run⟩
+      ⟨h, selected, run.fits, run.shown, run.conforms, verdict, ByteReceipt.check_sound verdict⟩, run, stable⟩
 
 end HairyCairoChecker.V1.Contract.ByteWitness

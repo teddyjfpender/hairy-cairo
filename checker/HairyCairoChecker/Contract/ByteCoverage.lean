@@ -155,4 +155,48 @@ theorem Coverage.crossed (h : Coverage files p a b ceiling) (h' : Coverage files
   cases same.symm.trans other
   exact ⟨act, l.price, l'.price, same, first, second⟩
 
+/-! ## The source, host and Sierra result on any memory extension -/
+
+open HairyCairoSpec.Starknet (Net Frame World)
+open HairyCairoSpec.Casm (Memory RunS)
+open HairyCairoChecker.V1.Starknet (Seat platform visible)
+
+variable {F : Trust.AirFns} {n : Net} {cap : Nat} {i : Frame cap} {s : Seat}
+  {cells : Array Felt} {written : Nat → Bool} {w : World} {r : ByteWitness.Record}
+
+/-- One decoded result with the same commit or rollback, Sierra execution
+and lowered script on every completion. The step count is exact, in addition
+to the Sierra proof's upper bound. The platform rules for builtin segments
+are checked on the selected memory only. -/
+def Replayed (coverage : Coverage files p a b ceiling) (F : Trust.AirFns) (n : Net) (i : Frame cap)
+    (s : Seat) (cells : Array Felt) (written : Nat → Bool) (w : World) (r : ByteWitness.Record) : Prop :=
+  Declared files i ∧
+  ∀ m : Memory, Memory.Le (visible cells written) m →
+    ∃ z, z.pc = s.layout.fin ∧
+      RunS m (fun u => u.pc ≠ s.layout.fin) r.steps ((platform F p cap).start b i s) z ∧
+      ∀ k u, RunS m (fun t => t.pc ≠ s.layout.fin) k ((platform F p cap).start b i s) u →
+        u.pc = s.layout.fin →
+        let x := (platform F p cap).read b i s m k u
+        x = (r.trace, r.outcome, r.steps) ∧
+        ByteReceipt.check (ByteWitness.profile F) n i w x.1 x.2.1 = some r.post ∧
+        Executed coverage.certificate.script F n i w ⟨x.1, x.2.1, x.2.2, r.post⟩ ∧
+        V1.Starknet.ReplyChain.Conclusion F p a i x.1 x.2.1 x.2.2
+
+/-- Combine the complete roster and actual System chain with the verified
+sparse image. No method outside the script can skip its CASM comparison. -/
+def Coverage.replay (coverage : Coverage files p a b ceiling)
+    (v : ByteWitness.Verified F p a b n i s cells w r)
+    (stable : V1.Starknet.Concrete.Determined F p b i s cells written (r.trace, r.outcome, r.steps)) :
+    Except String (PLift (Replayed coverage F n i s cells written w r)) := do
+  let ⟨declared, executed, recovered⟩ ← coverage.certificate.observe v
+  return ⟨declared, by
+    intro m ext
+    obtain ⟨z, last, ran, same⟩ := stable m ext
+    refine ⟨z, last, ran, ?_⟩
+    intro k u other halt
+    have eq := (same k u other halt).2
+    dsimp only
+    rw [eq]
+    exact ⟨rfl, v.decision, executed, recovered⟩⟩
+
 end HairyCairoChecker.V1.Contract.ByteSource
