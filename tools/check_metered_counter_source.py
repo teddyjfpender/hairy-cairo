@@ -49,13 +49,15 @@ def inputs(args, work):
     evidence.update(certificate=Path(job["cert"]).read_bytes(), meta=(saved.parent / "meta.json").read_bytes(),
                     entries=(saved.parent / "parts/input.entries.json").read_bytes())
     verified = binding.bind(args, ref, original, compiled, evidence)
-    answer, rows = contract.verdict(args, cairo, "counter_contract", job, work / "hc")
+    project = contract.Source(cairo, "counter_contract", at="cairo_level_tests::contracts::new_syntax_test_contract")
+    answer, rows = contract.verdict(args, project, job, work / "hc")
+    same(answer["source_sha256"], {project.at: digest(source)}, "counter module or file mismatch")
     require(answer["scope"] == "every-entry-point" and len(rows) == 4 and
             all(r["result"] == "accepted" for r in rows.values()), "incomplete source agreement")
     entries = {name: {key: row[key] for key in ("kind", "price")} for name, row in rows.items()}
     expected = decode(contract.RECORD.read_bytes())["examples"][vm.COUNTER]
     same({"accepted": entries, "entry_points": len(rows), "refused": {}, "upstream_code": True,
-          "source_sha256": digest(source)}, expected, "changed counter entries or prices")
+          "source_sha256": answer["source_sha256"]}, expected, "changed counter entries or prices")
     plan = vm.plan(ref.wrapper, ref.selectors, [{"name": name} for name in rows],
                    decode(original), reference / "decoded")
     getters = [i for i, row in enumerate(plan["dispatch"]) if row["kind"] == "EXTERNAL" and row["offset"] == 0]

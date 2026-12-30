@@ -1,4 +1,5 @@
 import HairyCairoChecker.Starknet.Check
+import HairyCairoChecker.Starknet.Modular
 
 /-! # Finished runs as evidence
 
@@ -108,7 +109,7 @@ private theorem cells_moved {H : Heap} (field : FieldMemory H) : ∀ (xs : List 
     funext k
     rw [field (b + k), field (a + k), Nat.add_mod b, Nat.add_mod a, same]
 
-/-- One record of a segment, computed. Records of circuits are not read, so they are refused. -/
+/-- One record of a segment, computed. A modular batch requires the whole segment and is handled by `imageSegment`. -/
 def instanceOk (F : Trust.AirFns) (K : Trust.Kind) (H : Heap) (p : Felt) : Bool :=
   let go := fun (op : HairyCairoSpec.Sierra.Builtin) (f : List Felt → List Felt) =>
     match (List.range op.inputs).mapM (fun k => H (p.val + k)),
@@ -185,6 +186,71 @@ theorem builtinOk_sound {F : Trust.AirFns} {p : Sierra} {f : SFunc} {m : Memory}
   rw [a, b] at this
   simp only [c, d] at this
   exact servedOk_sound field this
+
+/-! ## Complete modular segments -/
+
+/-- Read only cells explicitly present in the supplied image. The ordinary
+execution may also read zeros in holes, which are not modular evidence. -/
+def visible (image : Array Felt) (written : Nat → Bool) : Heap :=
+  fun a => if written a then image[a]? else none
+
+theorem visible_bounded {image : Array Felt} (size : image.size ≤ 2 ^ 64) (written : Nat → Bool) :
+    Trust.Bounded (visible image written) := by
+  intro a ha
+  simp [visible, Array.getElem?_eq_none (xs := image) (i := a) (by omega)]
+
+theorem visible_agrees {image : Array Felt} (size : image.size ≤ 2 ^ 64) (written : Nat → Bool) :
+    Modular.Agrees (visible image written) (solid image) := by
+  intro a v h
+  unfold visible at h
+  split at h
+  · obtain ⟨idx, rfl⟩ := Array.getElem?_eq_some_iff.mp h
+    have := Trust.two_pow_64_lt_PRIME
+    simp [solid, Nat.mod_eq_of_lt (show a < PRIME by omega), Array.getD, idx]
+  · contradiction
+
+/-- A single execution can supply a complete bounded modular segment. Use
+the chain checker when a batch extends across multiple executions. -/
+def imageSegment (F : Trust.AirFns) (K : Trust.Kind) (image : Array Felt)
+    (written : Nat → Bool) (a z : Felt) : Bool :=
+  match K with
+  | .addMod => Modular.check .add (visible image written) image.size a.val z.val
+  | .mulMod => Modular.check .mul (visible image written) image.size a.val z.val
+  | _ => servedOk F K (solid image) a z
+
+theorem imageSegment_sound {F : Trust.AirFns} {K : Trust.Kind} {image : Array Felt}
+    {written : Nat → Bool} {a z : Felt} (ok : imageSegment F K image written a z = true) :
+    Served F K (solid image) a z := by
+  have mod (k : Modular.Family)
+      (valid : Modular.check k (visible image written) image.size a.val z.val = true) :
+      Served F k.kind (solid image) a z := by
+    have size := (Modular.check_iff.mp valid).2.1
+    exact Modular.check_sound (visible_bounded size written) (visible_agrees size written)
+      (solid_field image) valid F
+  cases K
+  case addMod => exact mod .add ok
+  case mulMod => exact mod .mul ok
+  all_goals exact servedOk_sound (solid_field image) ok
+
+/-- Require both endpoints for each builtin that occurs in either signature. -/
+def imageBuiltins (F : Trust.AirFns) (p : Sierra) (f : SFunc) (image : Array Felt)
+    (written : Nat → Bool) (builtins cells : List Felt) : Bool :=
+  Trust.Kind.all.all fun K => match slot p K (f.params.map Prod.snd), slot p K f.rets with
+    | some k, some r => match builtins[k]?, cells[r]? with
+      | some P, some Q => imageSegment F K image written P Q
+      | _, _ => false
+    | none, none => true
+    | _, _ => false
+
+theorem imageBuiltins_sound {F : Trust.AirFns} {p : Sierra} {f : SFunc} {image : Array Felt}
+    {written : Nat → Bool} {builtins cells : List Felt}
+    (h : imageBuiltins F p f image written builtins cells = true) :
+    BuiltinAir F p f (solid image) builtins cells := by
+  intro K k r P Q a b c d
+  have := List.all_eq_true.mp h K K.mem_all
+  rw [a, b] at this
+  simp only [c, d] at this
+  exact imageSegment_sound this
 
 /-- The price table, computed. -/
 def tabledOk (p : Sierra) (md : Meta) (H : RunContext) : Bool :=
@@ -273,7 +339,7 @@ abbrev Shown (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap
   {x : Trace Request Reply × Outcome × Nat // EndToEnd.Shows (platform F p cap) b i s m x.1 x.2.1 x.2.2}
 
 /-- **Execute a finished run and check every rule of the platform.** -/
-def accepted (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) :
+def accepted (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) (written : Nat → Bool := fun _ => true) :
     Except String (Shown F p b i s (solid cells)) :=
   let m := solid cells
   match away : (platform F p cap).refuses b i with
@@ -293,14 +359,14 @@ def accepted (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap
               let back := ((stackRef (widths p f).sum).eval m z).getD []
               let H : RunContext := ⟨m, s.layout.base + b.code.casm.bytecode.toList.length⟩
               if air : airOk p f m (s.layout.start e) z = true then
-                if hashes : builtinOk F p f m s.pointers.builtins back = true then
+                if hashes : imageBuiltins F p f cells written s.pointers.builtins back = true then
                 if priced : tabledOk p b.code.md H = true then
                 .ok ⟨(platform F p cap).read b i s m n z, .ran away
                   ⟨solid_total cells, fun c hc => by simpa using List.all_eq_true.mp loaded c hc, run, there,
                     solid_field cells, short, fun e' f' he hf => by
                       cases found.symm.trans he
                       cases own.symm.trans hf
-                      exact ⟨airOk_sound air, builtinOk_sound (solid_field cells) hashes, tabledOk_sound priced⟩⟩ rfl⟩
+                      exact ⟨airOk_sound air, imageBuiltins_sound hashes, tabledOk_sound priced⟩⟩ rfl⟩
                 else no "another price table"
                 else no "a bad builtin segment"
               else no "a bad range-check segment"
@@ -318,11 +384,11 @@ structure Answered (F : Trust.AirFns) (p : Sierra) (a : Class Gas.Costs) (b : Cl
 /-- **A finished run of a certified class is an execution of its Sierra program.** A frame that is turned
 away is refused here, because it is no run. -/
 def answered (F : Trust.AirFns) {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b) (i : Frame cap) (s : Seat)
-    (cells : Array Felt) (fuel : Nat) : Except String
+    (cells : Array Felt) (fuel : Nat) (written : Nat → Bool := fun _ => true) : Except String
       {x : Trace Request Reply × Outcome × Nat // Answered F p a b i x} := do
   if enters : (Starknet.turned (b.find i) i).isNone = true then
     let ⟨fits⟩ ← placed F p b i s
-    let ⟨x, shown⟩ ← accepted F p b i s cells fuel
+    let ⟨x, shown⟩ ← accepted F p b i s cells fuel written
     if ok : conformsOk i x.1 = true then
       have ran : Ran F p b i :=
         ⟨Option.isNone_iff_eq_none.mp enters, s, _, _, _, _, conformsOk_sound ok, fits, shown⟩
@@ -339,10 +405,10 @@ abbrev Claim (cap : Nat) (F : Trust.AirFns) (p : Sierra) (a a' : Class Gas.Costs
 of them. The real class has the same code and any tables. -/
 def claimed (F : Trust.AirFns) {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b)
     (a' : Class Gas.Costs) (b' : Class Artifact) (same : a'.code = a.code ∧ b'.code = b.code)
-    (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) : Except String
+    (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) (written : Nat → Bool := fun _ => true) : Except String
       {x : Trace Request Reply × Outcome × Nat // Accepted F p a i x.1 x.2.1 ∧ Claim cap F p a a' b b'} := do
   if alike : a'.find i = a.find i ∧ b'.find i = b.find i then
-    let ⟨x, runs, ran⟩ ← answered F h i s cells fuel
+    let ⟨x, runs, ran⟩ ← answered F h i s cells fuel written
     return ⟨x, runs, h.soundWithin ⟨i, ⟨same.1, alike.1⟩, ⟨same.2, alike.2⟩, ran.same ⟨same.2, alike.2⟩⟩⟩
   else no "the real class has another entry point for this frame"
 

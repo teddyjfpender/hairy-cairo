@@ -7,7 +7,7 @@ class, a placement, public cells and a halted run. `InChain` collects them for o
 compute them for a memory that some VM left behind, for all calls of the chain in the same memory. The rules for the
 builtins are **not** checked for the call. They follow from the chain (`rules_of_chain`).
 
-`tools/check_contract_class.lean` does this for four calls of a compiled contract. So the premises can hold together.
+`tools/check_contract_class.lean` does this for six calls of a compiled contract. So the premises can hold together.
 It is a test with compiled code, not a theorem of this file, and its calling program is not the operating system of
 Starknet. -/
 
@@ -73,24 +73,73 @@ theorem InChain.sound (h : Certified p a b) {m : Memory} {n : Nat} {call : Nat �
 
 private def no {α : Type} (why : String) : Except String α := .error s!"OS-CHAIN: {why}"
 
-/-- Compute the conditions on the OS, for the range checks and the five other builtins of contracts. The error names
-the field that fails. -/
-def chain (F : AirFns) (p : Sierra) (cells : Array Felt) (l : List Visit) (r : OsRange) (seg : Trust.Kind → OsSegment) :
+/-- Check all five ordinary segments as before, and each modular segment used
+by any entry. An empty call list asks for neither modular segment. -/
+def requiredSegment (p : Sierra) (l : List Visit) (K : Trust.Kind) : Bool :=
+  decide (K ∈ plain) || l.any fun v =>
+    (slot p K (v.entry.params.map Prod.snd)).isSome || (slot p K v.entry.rets).isSome
+
+theorem requiredSegment_of_takes {p : Sierra} {l : List Visit} {K : Trust.Kind} {v : Visit}
+    (mem : v ∈ l) (takes : Takes p v.entry K) : requiredSegment p l K = true := by
+  simp only [requiredSegment, Bool.or_eq_true, List.any_eq_true]
+  exact .inr ⟨v, mem, .inl takes.1⟩
+
+/-- Only the whole-segment rule changes. Check the bounded image for modular
+arithmetic and the ordinary per-instance rule for the other five kinds. -/
+def imageRule (F : AirFns) (K : Trust.Kind) (cells : Array Felt) (written : Nat → Bool)
+    (n : Nat) (call : Nat → OsCall) (r : OsRange) (s : OsSegment) (x : SegmentRule) : Bool :=
+  match K, x with
+  | .addMod, .whole => Modular.check .add (visible cells written) cells.size s.base.val s.stop.val
+  | .mulMod, .whole => Modular.check .mul (visible cells written) cells.size s.base.val s.stop.val
+  | _, _ => segmentB F K (solid cells) n call r s x
+
+theorem imageRule_sound {K : Trust.Kind} {cells : Array Felt} {written : Nat → Bool} {n : Nat}
+    {call : Nat → OsCall} {r : OsRange} {s : OsSegment} {x : SegmentRule}
+    (ok : imageRule F K cells written n call r s x = true) :
+    SegmentRule.Holds F K (solid cells) n call r s x := by
+  have whole (k : Modular.Family)
+      (valid : Modular.check k (visible cells written) cells.size s.base.val s.stop.val = true) :
+      SegmentRule.Holds F k.kind (solid cells) n call r s .whole := by
+    obtain ⟨_, size, count, last, checked⟩ := Modular.check_iff.mp valid
+    intro c le j hj
+    rw [Modular.Family.width] at le ⊢
+    have row := checked.instanceAt (visible_bounded size written) (visible_agrees size written)
+      (solid_field cells) (j := j) (by omega) F
+    rw [Felt.ofNat'_val] at row
+    exact row
+  by_cases ordinary : K ∈ plain
+  · apply (segmentB_iff ordinary (solid_field cells) x).mp
+    cases K <;> first | exact ok | simp [plain] at ordinary
+  · by_cases hw : x = .whole
+    · subst x
+      cases K <;> first | exact whole .add ok | exact whole .mul ok | simp [plain] at ordinary
+    · apply (OsControls.pointers_iff (G := F) x hw).mp
+      unfold imageRule at ok
+      split at ok <;> first | contradiction | exact ok
+
+/-- Compute all required chain conditions. Each error names the failed rule.
+The same written-cell mask applies to every modular batch, including batches
+whose last row occurs after the return of the call that started them. -/
+def chain (F : AirFns) (p : Sierra) (cells : Array Felt) (l : List Visit) (r : OsRange)
+    (seg : Trust.Kind → OsSegment) (written : Nat → Bool := fun _ => true) :
     Except String (PLift (OsChain (solid cells) l.length (visits p l) r ∧
-      ∀ K ∈ plain, OsSegmentChain F K (solid cells) l.length (visits p l) r (seg K))) :=
+      ∀ K, requiredSegment p l K = true → OsSegmentChain F K (solid cells) l.length (visits p l) r (seg K))) :=
+  let kinds := Trust.Kind.all.filter (requiredSegment p l)
+  let test := fun K => imageRule F K cells written l.length (visits p l) r (seg K)
   if range : (RangeRule.all.all fun x => rangeB (solid cells) l.length (visits p l) r x) = true then
-    if others : (plain.all fun K => SegmentRule.all.all fun x => segmentB F K (solid cells) l.length (visits p l) r (seg K) x) = true then
+    if others : (kinds.all fun K => SegmentRule.all.all (test K)) = true then
       .ok ⟨osChain_iff.mpr fun x => (rangeB_iff x).mp (List.all_eq_true.mp range x x.mem_all), fun K is =>
-        osSegmentChain_iff.mpr fun x => (segmentB_iff is (solid_field cells) x).mp
-          (List.all_eq_true.mp (List.all_eq_true.mp others K is) x x.mem_all)⟩
-    else no s!"{plain.filterMap fun K => (SegmentRule.all.find? fun x =>
-      !segmentB F K (solid cells) l.length (visits p l) r (seg K) x).map fun x => (K.typeName, reprStr x)}"
+        osSegmentChain_iff.mpr fun x => imageRule_sound
+          (List.all_eq_true.mp (List.all_eq_true.mp others K
+            (List.mem_filter.mpr ⟨K.mem_all, is⟩)) x x.mem_all)⟩
+    else no s!"{kinds.filterMap fun K => (SegmentRule.all.find? fun x =>
+      !test K x).map fun x => (K.typeName, reprStr x)}"
   else no s!"{(RangeRule.all.filter fun x => !rangeB (solid cells) l.length (visits p l) r x).map reprStr}"
 
 /-- Execute call `j` of a chain, and compute every other premise. -/
 def inChain (F : AirFns) (p : Sierra) (b : Class Artifact) (cells : Array Felt) (l : List Visit) (r : OsRange)
     (seg : Trust.Kind → OsSegment) (ok : OsChain (solid cells) l.length (visits p l) r ∧
-      ∀ K ∈ plain, OsSegmentChain F K (solid cells) l.length (visits p l) r (seg K))
+      ∀ K, requiredSegment p l K = true → OsSegmentChain F K (solid cells) l.length (visits p l) r (seg K))
     (j : Nat) (i : Frame cap) (s : Seat) (fuel : Nat) :
     Except String {x : Trace Request Reply × Outcome × Nat //
       InChain F p b (solid cells) l.length (visits p l) r seg j i s x} := do
@@ -113,33 +162,31 @@ def inChain (F : AirFns) (p : Sierra) (b : Class Artifact) (cells : Array Felt) 
             | some f =>
               let x := (platform F p cap).read b i s m steps z
               if same : v.entry = f ∧ v.start = s.layout.start e ∧ v.stop = z then
-                if known : (Trust.Kind.all.all fun K => decide (K ∈ plain) || !((slot p K (f.params.map Prod.snd)).isSome &&
-                    (slot p K f.rets).isSome)) = true then
-                  if short : s.layout.fp + steps * maxGrowth < 2 ^ 64 then
-                    if kept : conformsOk i x.1 = true then
-                      return ⟨x, {
-                        range := ok.1
-                        chains := fun e' f' he hf K takes => by
-                          cases found.symm.trans he
-                          cases own.symm.trans hf
-                          refine ok.2 K ?_
-                          have := List.all_eq_true.mp known K K.mem_all
-                          simpa [takes.1, takes.2] using this
-                        lt := (List.getElem?_eq_some_iff.mp visit).1
-                        enters := Option.isNone_iff_eq_none.mp enters
-                        fits := fits
-                        total := solid_total cells
-                        cells := fun c hc => by simpa using List.all_eq_true.mp loaded c hc
-                        field := solid_field cells
-                        prices := tabledOk_sound priced
-                        ran := ⟨steps, z, fun e' f' he hf => by
-                          cases found.symm.trans he
-                          cases own.symm.trans hf
-                          simp only [visits, visit, same.1, same.2.1, same.2.2], run, there, short, rfl⟩
-                        conforms := conformsOk_sound kept }⟩
-                    else no "a reply breaks the host contract"
-                  else no "too many steps"
-                else no "a builtin of circuits"
+                if short : s.layout.fp + steps * maxGrowth < 2 ^ 64 then
+                  if kept : conformsOk i x.1 = true then
+                    return ⟨x, {
+                      range := ok.1
+                      chains := fun e' f' he hf K takes => by
+                        cases found.symm.trans he
+                        cases own.symm.trans hf
+                        apply ok.2
+                        apply requiredSegment_of_takes (List.mem_of_getElem? visit)
+                        rw [same.1]
+                        exact takes
+                      lt := (List.getElem?_eq_some_iff.mp visit).1
+                      enters := Option.isNone_iff_eq_none.mp enters
+                      fits := fits
+                      total := solid_total cells
+                      cells := fun c hc => by simpa using List.all_eq_true.mp loaded c hc
+                      field := solid_field cells
+                      prices := tabledOk_sound priced
+                      ran := ⟨steps, z, fun e' f' he hf => by
+                        cases found.symm.trans he
+                        cases own.symm.trans hf
+                        simp only [visits, visit, same.1, same.2.1, same.2.2], run, there, short, rfl⟩
+                      conforms := conformsOk_sound kept }⟩
+                  else no "a reply breaks the host contract"
+                else no "too many steps"
               else no "another call"
       else no "another price table"
     else no "a public cell differs"

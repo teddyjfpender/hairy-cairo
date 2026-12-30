@@ -477,16 +477,19 @@ NOT CERTIFIED
 
 | Option | Effect |
 | --- | --- |
-| `--source FILE` | Compare with the contract in this Cairo file. For a contract class only, with or without `--original`. |
-| `--source-entry NAME` | Fail unless this entry point is accepted. Repeat it, or separate names by commas. An empty name is an error (exit code 2). |
+| `--source FILE` | Require the comparison to accept every entry point of the class and the source. For a contract class only, with or without `--original`. |
+| `--source-entry NAME` | Limit the requirement to the named entry points. Repeat it, or separate names by commas. An empty name is an error (exit code 2). |
 | `--source-contract NAME` | The contract, if the file has several. |
 | `--source-at NAME` | The module of the file, such as `my_package::token`. A file that uses `crate` paths or components needs it. |
 | `--source-module NAME=VALUE` | Another file that the contract uses, such as a component: its module, `=` and the file. Repeat it. |
 
-The exit code is 0 only if the class is certified and
+Without `--source-entry`, exit code 0 requires a certified class, a nonempty comparison and **every entry point accepted**.
+`hc` matches the kind and selector of each row to the class and checks the selector against the name. A refused entry,
+a missing entry on either side, an L1 handler or an unread component gives exit code 1. An inconsistent checker answer,
+such as a repeated row, gives exit code 2.
 
-* each entry point that you name with `--source-entry` is accepted, or
-* at least one entry point is accepted, if you name none. **So name the ones that you need.**
+With `--source-entry`, exit code 0 requires a certified class and acceptance of every named entry. Other rows may be
+missing or refused. Use this for a narrower review, such as checking only `get` while working on `increase`.
 
 A name that the source does not have, or that has a refused entry point, gives exit code 1. So does a checker without this check. A file that
 is missing gives exit code 2. The reader refuses parts of Cairo that it does not know, and it knows no L1 handlers. That is no fault in your
@@ -500,7 +503,9 @@ Without `--source` the report has none of this. With it, each entry of `units` h
 
 | Field | Content |
 | --- | --- |
-| `status` | The state of the check `contract-source`, whose row in `checks` has the complete receipt |
+| `status` | Whether this request passed. The row in `checks` keeps the original `hc-check contract-source` receipt. That checker can accept a partial comparison that `hc certify` refuses. |
+| `requested_scope` | `every-entry-point` by default, or `named-entry-points` with `--source-entry` |
+| `complete` | True only if the checker accepted the comparison of all entries and left no component unread. This says how much was compared. The source reader is still trusted. |
 | `experimental`, `proved` | Always true, and always false |
 | `meaning`, `help` | What an accepted entry point says, and for a refusal what to look at, as text |
 | `files`, `contract` | The files with `module`, `path` and `sha256`, and the name of `--source-contract` or `null` |

@@ -139,18 +139,50 @@ private theorem outcome_settled {H : Heap} (total : ∀ a, (H a).isSome) (bs : L
 
 /-! ## One entry point -/
 
-/-- **Every accepted run of an entry point is an execution of its function**, with the same trace and
-the same outcome, if the host kept its contract. -/
-theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b)
+/-- The argument widths, execution safety and result widths used by replay. -/
+def TypedInput (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory)
+    (bs : List Felt) (gas a b : Felt) : Prop :=
+  bs.length = n → gas.val < 2 ^ 64 → ∀ limit,
+    Tabled p md ⟨m, limit⟩ →
+    let V := Refine.Env.ofList (f.params.map Prod.fst)
+      (bs.map ([·]) ++ [[gas], [system], [a, b]] : List Value)
+    ¬ IllTyped (strictMeaning p md) ⟨m, limit⟩ f.entry V ∧
+      ∀ vs, Returns (strictMeaning p md) ⟨m, limit⟩ f.entry V vs →
+        vs.map List.length = List.replicate n 1 ++ [1, 1, 3]
+
+/-- The ordinary typing conclusion, specialized to one System pointer and one
+snapshot. All builtin, gas and calldata operands still range over their usual domains. -/
+def TypedAt (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory) : Prop :=
+  ∀ (bs : List Felt) (gas a b : Felt), TypedInput p md f n system m bs gas a b
+
+/-- Typing at one checked post-entry gas value. Builtins, calldata pointers
+and the position of the price table remain arbitrary. -/
+def TypedAtGas (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory)
+    (gas : Felt) : Prop :=
+  ∀ (bs : List Felt) (a b : Felt), TypedInput p md f n system m bs gas a b
+
+/-- Specialize a universal entry-point certificate to one memory and one System pointer. -/
+theorem Typed.atMemory {md : Meta} {f : SFunc} {n : Nat} (h : Typed p md f n) (system : Felt) (m : Memory) :
+    TypedAt p md f n system m :=
+  fun bs gas a b len small limit => h bs gas system a b len small ⟨m, limit⟩
+
+/-- A typed execution at the post-entry gas of this frame suffices for replay. -/
+theorem runAtGas {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stmts.size < 2 ^ 64)
     {plan : Array (Option Place)} {plans : Plans} (thread : threadOk p b.code.md (port p b.code.md) plan = true)
     (segments : ∀ K, employs p b.code.md K = true → threadOk p b.code.md (portOf p b.code.md K) (plans K) = true)
-    {k e : Nat} (door : Door p b.code.md b.code plan plans k e) {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    {k e : Nat} {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    {f : SFunc} {w x : Nat} (index : p.funcs[k]? = some f) (there : home p b.code e = some f)
+    (inputs : p.sizesOf (f.params.map Prod.snd) = .ok (List.replicate w 1 ++ [1, 1, 2]))
+    (outputs : widths p f = List.replicate w 1 ++ [1, 1, 3])
+    (place : bound (f.params.map Prod.fst) (w + 1) = some x)
+    (planned : (plan[f.entry]?).join = some ⟨some x, w + 1⟩)
+    (typed : TypedAtGas p b.code.md f w s.pointers.system m (Felt.ofNat' (i.gas.val - entryCost)))
+    (carried : ∀ K, employs p b.code.md K = true → Carried p (plans K) K f w)
     (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
     (acc : EndToEnd.Accepts (platform F p cap) b i s m n z)
     {t : Trace Request Reply} {o : Outcome} {c : Nat} (shows : (platform F p cap).read b i s m n z = (t, o, c))
     (conforms : (starknet cap).Conforms i [] t) :
     o.Settled ∧ c = n ∧ ∃ f, p.funcs[k]? = some f ∧ Performs F p b.code.md f i t o := by
-  obtain ⟨f, w, x, index, there, inputs, outputs, place, planned, typed, carried⟩ := door.shape
   obtain ⟨ok, sizes, room, data⟩ := fits f there
   obtain ⟨total, cells, run, done, field, short, air⟩ := acc
   obtain ⟨air, served, tabled⟩ := air e f found there
@@ -160,7 +192,7 @@ theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b
   have entry := home_entry there
   have acc' : Accepts (callAbi p) b.code ⟨f, callArgs s.pointers i⟩ s.layout e m n z :=
     ⟨ok, load, params, ret, saved, run, done, (fun _ h => nomatch h), short⟩
-  obtain ⟨N, u, le, backend, rfl⟩ := h.enclosed.backend acc' entry total word air
+  obtain ⟨N, u, le, backend, rfl⟩ := enclosed.backend acc' entry total word air
   have region : s.layout.base + b.code.casm.bytecode.toList.length < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_add_right _ (2 ^ 32)) ok.region
   -- The declared arguments are those of `Typed`.
@@ -171,16 +203,16 @@ theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b
   have gas : (Felt.ofNat' (i.gas.val - entryCost)).val < 2 ^ 64 := by
     rw [Felt.val_ofNat']
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.lt_of_le_of_lt (Nat.sub_le _ _) i.gas.isLt)
-  have safe := typed s.pointers.builtins _ s.pointers.system (Felt.ofNat' s.pointers.data)
-    (Felt.ofNat' (s.pointers.data + i.calldata.val.length)) count gas ⟨m, s.layout.base + b.code.casm.bytecode.toList.length⟩
+  have safe := typed s.pointers.builtins (Felt.ofNat' s.pointers.data)
+    (Felt.ofNat' (s.pointers.data + i.calldata.val.length)) count gas (s.layout.base + b.code.casm.bytecode.toList.length)
     tabled
-  rcases backend.traced h.enclosed.checked h.enclosed.complete entry sizes load region total rfl rfl params with
+  rcases backend.traced enclosed.checked enclosed.complete entry sizes load region total rfl rfl params with
     ⟨vs, L, seen, stack⟩ | bad
   case inr => exact absurd bad safe.1
-  have strong := (kernelC_strengthens (check_kernelC h.enclosed.checked h.enclosed.complete).1).recorded
+  have strong := (kernelC_strengthens (check_kernelC enclosed.checked enclosed.complete).1).recorded
     (append := appendsAt p) (R := AppendStored)
   have steps : (N + 1) * (notes p b.code).n < 2 ^ 128 := by
-    have n64 : (notes p b.code).n < 2 ^ 64 := h.small
+    have n64 : (notes p b.code).n < 2 ^ 64 := small
     have : N + 1 ≤ 2 ^ 64 := by simp only [maxGrowth] at short; omega
     exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ this)
       (Nat.lt_of_lt_of_eq (Nat.mul_lt_mul_of_pos_left n64 (by decide)) (by decide))
@@ -236,6 +268,42 @@ theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b
   obtain rfl := alike.eq conforms
   exact ⟨outcome_settled total .., rfl, f, index, ⟨m, _⟩, s.pointers, _, _, sizes, total, field, tabled,
     calldata_read data input, fixed.project (both_covers (F := F) (K := .pedersen)).1, read, rfl⟩
+
+/-- Replay needs the typing theorem only at the actual memory and System pointer.
+Both ordinary certificates and concrete witnesses use the same backend proof. -/
+theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stmts.size < 2 ^ 64)
+    {plan : Array (Option Place)} {plans : Plans} (thread : threadOk p b.code.md (port p b.code.md) plan = true)
+    (segments : ∀ K, employs p b.code.md K = true → threadOk p b.code.md (portOf p b.code.md K) (plans K) = true)
+    {k e : Nat} {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    {f : SFunc} {w x : Nat} (index : p.funcs[k]? = some f) (there : home p b.code e = some f)
+    (inputs : p.sizesOf (f.params.map Prod.snd) = .ok (List.replicate w 1 ++ [1, 1, 2]))
+    (outputs : widths p f = List.replicate w 1 ++ [1, 1, 3])
+    (place : bound (f.params.map Prod.fst) (w + 1) = some x)
+    (planned : (plan[f.entry]?).join = some ⟨some x, w + 1⟩)
+    (typed : TypedAt p b.code.md f w s.pointers.system m)
+    (carried : ∀ K, employs p b.code.md K = true → Carried p (plans K) K f w)
+    (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
+    (acc : EndToEnd.Accepts (platform F p cap) b i s m n z)
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (shows : (platform F p cap).read b i s m n z = (t, o, c))
+    (conforms : (starknet cap).Conforms i [] t) :
+    o.Settled ∧ c = n ∧ ∃ f, p.funcs[k]? = some f ∧ Performs F p b.code.md f i t o := by
+  exact runAtGas enclosed small thread segments index there inputs outputs place planned
+    (fun bs a b => typed bs _ a b) carried found fits acc shows conforms
+
+/-- **Every accepted run of an entry point is an execution of its function**, with the same trace and
+the same outcome, if the host kept its contract. -/
+theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b)
+    {plan : Array (Option Place)} {plans : Plans} (thread : threadOk p b.code.md (port p b.code.md) plan = true)
+    (segments : ∀ K, employs p b.code.md K = true → threadOk p b.code.md (portOf p b.code.md K) (plans K) = true)
+    {k e : Nat} (door : Door p b.code.md b.code plan plans k e) {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
+    (acc : EndToEnd.Accepts (platform F p cap) b i s m n z)
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (shows : (platform F p cap).read b i s m n z = (t, o, c))
+    (conforms : (starknet cap).Conforms i [] t) :
+    o.Settled ∧ c = n ∧ ∃ f, p.funcs[k]? = some f ∧ Performs F p b.code.md f i t o := by
+  obtain ⟨f, w, x, index, there, inputs, outputs, place, planned, typed, carried⟩ := door.shape
+  exact runAt h.enclosed h.small thread segments index there inputs outputs place planned
+    (typed.atMemory _ _) carried found fits acc shows conforms
 
 /-! ## The class -/
 

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lint_structure  # noqa: E402
@@ -47,6 +48,23 @@ class Tracked(unittest.TestCase):
         self.add("docs/a.md", "~/.cache/x $WORK/tm" + "p/x a/tm" + "p/b https://example.org/ho" + "me/page /path/to/x\n")
         self.add("src/target.rs", "// the word target alone is allowed\n")
         self.assertEqual(self.problems(), [])
+
+    def test_source_receipt_identity_has_one_consumer(self):
+        decoder = "rs/hc-cli/src/certify/cairo.rs"
+        label, = lint_structure.PUBLIC_LABELS[decoder]
+        with patch.object(lint_structure, "REPO", self.root), patch.object(lint_structure, "fail") as fail:
+            self.add(decoder, label)
+            lint_structure.check_impl_deps()
+            fail.assert_not_called()
+            for bad in (label * 2, label.replace(".follows", ".other"), label + "\nuse HairyCairoChecker;"):
+                self.add(decoder, bad)
+                lint_structure.check_impl_deps()
+                self.assertTrue(fail.called)
+                fail.reset_mock()
+            self.add(decoder, label)
+            self.add("rs/other.rs", label)
+            lint_structure.check_impl_deps()
+            self.assertTrue(fail.called)
 
     def test_build_output(self):
         # The first one is the directory that a merge once added.

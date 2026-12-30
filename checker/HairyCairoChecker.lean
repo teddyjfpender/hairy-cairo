@@ -50,6 +50,7 @@ import HairyCairoChecker.SierraCasm.Progress
 import HairyCairoChecker.SierraCasm.MeteredRead
 import HairyCairoChecker.SierraCasm.MeteredGetterRun
 import HairyCairoChecker.SierraCasm.MeteredSpan
+import HairyCairoChecker.SierraCasm.MeteredImage
 import HairyCairoChecker.SierraCasm.ChargedRange
 import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
@@ -201,7 +202,17 @@ import HairyCairoChecker.Starknet.ClassControls
 import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Report
+import HairyCairoChecker.Starknet.Concrete
+import HairyCairoChecker.Starknet.ModularControls
+import HairyCairoChecker.Starknet.ReplyWitness
+import HairyCairoChecker.Starknet.SpanWitness
+import HairyCairoChecker.Starknet.SpanClass
 import HairyCairoChecker.Contract.Report
 import HairyCairoChecker.Contract.Calls
+import HairyCairoChecker.Contract.ByteCoverage
+import HairyCairoChecker.Contract.ByteReceipt
+import HairyCairoChecker.Contract.ByteSource
+import HairyCairoChecker.Contract.ByteWitness
+import HairyCairoChecker.Contract.ByteWorld
 import HairyCairoChecker.Contract.Summary
 import HairyCairoChecker.Contract.OpenZeppelin

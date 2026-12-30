@@ -12,6 +12,8 @@ test asks it about the pinned class in `conformance/openzeppelin-erc20/` and the
   listed, are exchanged or that the reader does not read.
 * With `--runner`, finished runs of the optimized class from the runner of cairo-lang 2.22.0 meet all premises of the theorem. Lean checks
   that, so the theorem is not empty for this class. A changed source gives no such answer for the same run.
+* Separately, `check_oz_bytes.py` uses the runner to check concrete constructor, name and symbol executions against their
+  model on both images. These checks leave the source acceptance set unchanged.
 
 Usage: python3 -I tools/check_source_calls.py EVIDENCE HC HC_ORACLE HC_HS HC_CHECK HC_OPT [--runner HOST_RUN]
 
@@ -202,6 +204,8 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
 def runs(options, keep: Path, work: Path) -> None:
     """Finished runs of the optimized class, with the property of the source."""
     from check_openzeppelin import with_names
+    from check_oz_bytes import check as check_bytes
+    from starknet_host_script import Runner
     better, source = keep / "optimized", zeppelin()
     os.environ.setdefault("HC_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
     run(["lake", "build", "--wfail", "HairyCairoChecker:shared"], dict(os.environ), ROOT / "checker")
@@ -223,6 +227,7 @@ def runs(options, keep: Path, work: Path) -> None:
         print(f"run {label}: {ending}, {call['exchanges']} requests, all premises hold")
     _, last = answers[-1]
     require(not last["ok"] and "sierra: " in last["reason"], f"a changed source has a property for this run: {last}")
+    check_bytes(Runner(options.runner.resolve(), work), keep, work)
 
 
 def check(options, env: dict, keep: Path) -> None:

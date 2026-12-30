@@ -717,7 +717,8 @@ the Sierra side could start with another number of builtins than the entry point
 - That the contract is correct. This compares two texts and proves no property of an application.
 - That upstream's compiler gives the same code as `hc`. `contract-source` speaks about the CASM file that it gets.
 
-`hc certify` does not know this check yet, and no release count uses it.
+[`hc certify --source FILE`](../certify.md#compare-a-contract-with-its-cairo-source) requires every entry point by default.
+Use `--source-entry NAME` to require selected entry points. The comparison is experimental and contributes no release claim.
 
 ### 24.8.3 How it works
 
@@ -745,18 +746,42 @@ name the same mutable variable. A `return` in a field of a struct or an event is
 that no run reaches, behind `return`, is read for its equations too. If the common type is not known when the text behind needs it, the function is refused. So `let v = if a { return 0; } else { self.v.read() };` is refused, and the
 same with the two branches exchanged is not.
 
+**One kind of wildcard has a checked expansion.** A contract can begin with
+`use super::limits::*;` when its file has a single public inline module
+`limits` containing only public literal constants. The module must be
+nonempty. Names start with an uppercase letter. Values are plain decimal
+literals in the range of `u8`, `u16`, `u32`, `u64`, `u128`, or the first
+$2^{128}$ values of `felt252`. The expansion copies the types and literal
+tokens into private bindings in the contract.
+
+`Project.expandGlob_sound` identifies the unique supplier and accounts
+for the complete text after the import. `literal_bindings` proves both
+directions of the correspondence for the copied declarations. All names
+in the resulting scope have to be distinct and pass the ordinary core
+name and generic checks. The usual storage, impl and entry checks then
+run on the expanded tree. A second glob, shadowing, a re-export,
+an attribute on a constant, another file for the module or an opaque
+declaration in the contract keeps the original refusal. This rule does
+not infer which methods a trait wildcard brings into scope.
+
 **What depends on a search is refused.** Cairo finds the impl of a trait by a search: in the module of the caller and its imports, in the module of the trait, and in the modules of the types among its
 arguments. The reader does not repeat this search. It accepts only what cannot depend on it, and there are four such cases.
 
 - *An impl that a component asks for*, as `impl Hooks: HooksTrait<TContractState>`. The trait stands in the component and has the state as its only argument. Every function on the way from the
   contract has a parameter for the same trait. And **all given files together have exactly one impl of it**, which stands in the contract, in the component, or is imported by the contract.
   Otherwise the functions that need it are refused. So are the ones with a condition on a trait that is not in the given files, except the next case.
+  This count excludes an unresolved trait with a different last name and an impl that the parser cannot read. Cairo does not look for hooks in unrelated modules.
+  In the contract and the component, `Project.scope` refuses such an impl, an alias of one or an import of one.
 - *The condition `+Drop<TContractState>`.* `Drop` has no functions, so no run depends on the impl that Cairo finds. The compiler makes one for the state of every contract. The reader leaves the condition
   out if no given file has another impl of `Drop`, `Destruct` or `PanicDestruct` for any type, an import with one of these names, or text with one of them that the parser cannot read.
   A `derive` is no such impl. A condition with a name (`impl D: Drop<..>`), a negative one (`-Drop<..>`), and one on another type or trait are refused.
 - *A constant that the contract chooses*, as `impl Immutable: ImmutableConfig`. The trait stands in the component, has only constants and has no argument. Then Cairo looks only in the module of the trait and
   in the one of the caller with its imports, and both are given. The rule is the one for hooks: one impl in all given files, in the contract, in the component, or imported by the contract, and
-  every function on the way asks for it. With a second impl anywhere, only the functions that use the constant are refused.
+  every function on the way asks for it. The reader also checks the trait of every other impl and the target of every alias. Each must resolve or be recognisable as external to the project.
+  An unreadable impl rules out the rewrite even in an unreadable module. For example, `use names::*;` could hide an alias of the trait behind another name.
+  For `pub(crate) impl` without attributes, the reader can retry the declaration without the visibility prefix. The new tree must reproduce every remaining token
+  and identify a different trait in the project. This check keeps an unrelated scoped impl from blocking `decimals` in OpenZeppelin. It grants no access to that impl.
+  When the reader cannot exclude a second impl, it refuses only the functions that use the constant.
 - *A dispatcher.* It has a meaning only if the module of its interface has nothing that the reader does not know. An impl of `Hash` there would change the key of a map.
 
 No other type of the project can be a key, a stored value or a result. A struct can be an event only with its own `derive`.
@@ -771,8 +796,20 @@ in front of the rewriting have the tokens of the files. That a rewritten declara
 
 - *A new class.* `starknet::syscalls::replace_class_syscall(x).unwrap_syscall();` as a statement of a function with `self` is the system call `ReplaceClass`. It has to stand in the body itself and not inside a block.
   The module imports `SyscallResultTrait` from `starknet`, and no given file has another function `unwrap_syscall`. A failure gives the panic data of the host. `ClassHash` has the range and the methods of an address.
-- *A method with two meanings.* A contract often has an entry point `upgrade` and calls `self.upgradeable.upgrade(x)`. The call means the function of the component if every other
-  impl with a function of this name, in all given files, is for `ContractState` alone. Otherwise it is refused, as before.
+- *A method with two meanings.* A contract often has an entry point `upgrade` and calls `self.upgradeable.upgrade(x)`. The compiler gives `self.upgradeable` the type `ComponentState<ContractState>`. It first looks for
+  methods of this type. Only if it finds none does it follow `Deref` to the storage of the component. The reader requires `impl X = a::Y<ContractState>;`, which supplies a method for the state of the component.
+  A second applicable method for that state causes a compiler error. The reader also checks the other impls in all files. Each competing method must take `ContractState` as `self`.
+  A trait with `ContractState` as its argument can still have a method on the state or storage of a component, in which case the reader refuses the call.
+  A trait generated with `#[generate_trait]` in the calling contract may have no type argument. Its receiver must pass the same check.
+  Only a direct statement in the body of the contract uses the second name. Functions in the component keep calling the original method. If the contract makes no such call, the reader adds no second name.
+
+The Lean theorems `Project.once_witness` and `Project.once_no_hidden` check uniqueness and exclude unreadable impls before the constant rewrite.
+`Project.otherTrait_sound` establishes the token and resolution checks for scoped impls.
+The one supported opaque destructor must match the complete empty `nopanic` body and a unique, unshadowed import of
+`core::traits::Destruct` in that module. `Project.externalDestructor_sound` proves these conditions. The import still blocks
+removing a `Drop` bound on the state. This distinction keeps the unrelated `decimals` method readable.
+`namesakes_called` and `Project.two_receiver` establish the tests on calls and receivers. `renamed_keeps_both` proves that both spellings have the same body.
+`contractOf_clean` proves that the rewritten project exposes no internal `$` marker in a refusal for a contract, entry point or component. These results concern the reader’s checks. They do not prove that Cairo resolves names in the same way.
 
 **Names.** A mistake about the meaning of a name is dangerous. Whoever supplies a contract also picks the class, and can pick one that does
 what the reader wrongly understood. The comparison would then accept it. So there is one rule for all places:
@@ -861,10 +898,11 @@ parameter, has another panic text or address, or returns a word: 7 changes.
 entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
 external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
 points. With `#[abi(per_item)]` the same contract is accepted completely.
-Another 27 sources, which the compiler accepts too, have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
+The suite also checks 29 valid sources with constructs that the reader does not know, such as `#[rename(..)]` on a storage variable, a
 method `is_zero` of the contract itself, or `#[cfg(test)]` on a file, a component, a hook or an export.
 Each is refused with its reason at exactly the entry points that use it, with its own class and with the unchanged one. If the construct can change every entry point,
-all are refused. The compiler rejects 9 more, such as a second impl for the hooks or for a constant of a component, and the reader refuses them too.
+all are refused. The suite checks that the compiler and the reader reject 10 more, such as a second impl for the hooks or for a constant of a component.
+Three more changes of `pool` give a function of a component the name of an entry point, and all entry points are still accepted.
 
 **Names with another meaning.** [`check_contract_names.py`](../../tools/check_contract_names.py) takes each name that the reader knows and each place where a source can use it: the contract, a component, the file of
 an interface, the module of an event, a module of constants, a parameter, a local variable and a generic parameter. There it gives the name another meaning, by a
@@ -952,6 +990,136 @@ contract does not exist, and with an amount that is too large.
 The claim is about something for this class: `check_contract_class.py --class counter_contract.contract_class.json --scenario`
 replayed one finished run of each of its four entry points, and one with calldata that is too long. Each met the premises of
 the class theorem. Three of the four returned. `decrease_counter` panicked, because the other contract did not exist there.
+
+#### Metadata and the constructor
+
+The three remaining selectors have three linked checks.
+
+* **For arbitrary arrays in the model**, [the codec](../../spec/HairyCairoSpec/Contract/ByteCodec.lean) proves the exact
+  accepted wire representation, including the unconsumed calldata suffix. [The constructor parser](../../spec/HairyCairoSpec/Contract/ByteArguments.lean)
+  consumes two arrays, both limbs of the supply and two addresses. [The cursor](../../spec/HairyCairoSpec/Contract/ByteLayout.lean)
+  advances by one full word even on a carry from offset 255. [The storage reader](../../spec/HairyCairoSpec/Contract/ByteStore.lean)
+  returns an array precisely when the required cells hold its representation. [The journal](../../spec/HairyCairoSpec/Contract/ByteJournal.lean)
+  accounts for later writes to the same address. It assumes no hash separation. [The behaviour](../../spec/HairyCairoSpec/Contract/ByteMetadata.lean)
+  gives the ordered requests of successful deployments and getters, and witnesses that both can return.
+  [The length proof](../../spec/HairyCairoSpec/Contract/ByteBounds.lean) shows the model always has an answer
+  for calldata up to 65,536 cells. Parsing any accepted input of that size already bounds both byte counts.
+* **For the pinned source**, [the route check](../../spec/HairyCairoSpec/Contract/BytePaths.lean) requires ten parsed
+  methods. It compares the initializer, ownership transfer, mint, update and both mixin and component getters with
+  their expected declarations. It checks the component bindings, storage and event fields, empty hooks and panic
+  constants. [The wrapper interpreter](../../spec/HairyCairoSpec/Contract/ByteProgram.lean) lowers the actual constructor,
+  ERC20 initializer and four getter bodies. It follows their argument order, field writes and forwarding calls.
+  [The helper interpreter](../../spec/HairyCairoSpec/Contract/ByteEffects.lean) extracts the pending-owner reset,
+  owner read and update, event and both credits from the other four methods. The mint wrapper supplies a literal
+  zero sender and checks that the recipient is nonzero. This selects the supply addition and the recipient balance
+  addition in `update`. The checker verifies both storage destinations and the matching read, key, operand and
+  addition for each. It recomputes the selectors of `ERC20_balances` and `Transfer`. This interpretation of
+  `update` covers minting only. ABI checks, checked arithmetic, storage and the host use the operations of the
+  reference model. The script and model agree as partial functions on arbitrary inputs and initial storage.
+  This includes cases where both decline an oversized byte count. The constructor is total within the
+  65,536-cell calldata bound above.
+  [The source binding](../../checker/HairyCairoChecker/Contract/ByteSource.lean) proves that the script and selector reader
+  use the same syntax trees, with the tokens of the supplied files. It checks the selector sets in both directions,
+  including the constructor kind, and rejects duplicate selectors, unread components and any L1 handler on this preset.
+  [The complete roster check](../../checker/HairyCairoChecker/Contract/ByteCoverage.lean) requires the exact 19
+  method names and kinds. For the same source files and code image, all 16 methods outside the script must pass
+  the general source comparison down to CASM. A Sierra-only answer fails the check. Removing the class answers
+  must produce the missing CASM evidence diagnostic. `Coverage.tables` relates the two dispatch tables to those
+  source entries in both directions. For two images checked against the same files, `Coverage.crossed` gives the
+  same script for the three metadata paths and the same source action for each ordinary method, with independent
+  entry prices. The two forms of evidence keep their separate requirements.
+* **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
+  original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
+  the selector, entry, placement and machine execution. It requires every public cell and every CPU read
+  to be present in the proposed memory, including words with value zero.
+  [Concrete.Checked.firstReturn](../../checker/HairyCairoChecker/Starknet/Concrete.lean) gives the same
+  first return, step count and final registers on any extension of that sparse memory.
+  The additional check in `Concrete.observe` reads the System records, referenced spans and return values
+  directly from the sparse memory. `Concrete.read_extension` proves that a successful read gives exactly
+  the same trace, data and gas on every extension. The builtin and price rules still apply to the selected
+  completion. A different completion could violate those rules.
+  [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
+  checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
+  and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
+  [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
+  settlement and a bound of 2^48 machine steps. `ByteSource.Certificate.observe` also relates that execution to the
+  script from the supplied files, on the same exchanges, ending and committed world. It identifies the selected
+  declaration in the source reader by its name, kind and selector. `Coverage.replay` combines these results.
+  Every extension yields the same script execution, Sierra outcome and committed state when the result is
+  decoded at the first return. The [history checker](../../checker/HairyCairoChecker/Contract/ByteCoverage.lean)
+  uses one set of source files, one class, one host and the same builtin functions across a finite sequence.
+  It derives each next world from the previous checked record and rejects a missing result or a failed check.
+  A checked panic continues from the rolled-back state.
+
+[The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
+A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
+limbs of the supply and balance, and appends the two events in order. `readback_iff` characterizes exactly when both
+fields can be read back from that world. It checks the last write to each required cell, including possible collisions
+with addresses written by the mint. For a successful constructor followed by successful `name` and `symbol` calls
+at the same address, `checked_readback_iff` applies that criterion to the actual returned data of the three linked
+receipts. Both getters leave the deployment world intact.
+
+The ordinary checker can lose the bound on gas after a syscall. In the metadata paths this prevents typing a later
+withdrawal, for example at statement 4288 of the original class. The replay starts at the frame's actual System pointer.
+[The chain check](../../checker/HairyCairoChecker/Starknet/ReplyChain.lean) follows every next record and requires an
+answer with at most the request gas. It rejects a garbled reply or an extra record after the fuel runs out. For a memory
+passing this check, guarding replies by that inequality preserves all returns and all ill-typed executions.
+[The typing proof](../../checker/HairyCairoChecker/Starknet/ReplyTyping.lean) uses this bound and exact prices for
+withdrawals and refunds. A [search](../../checker/HairyCairoChecker/Starknet/ReplyProposal.lean) proposes prepaid
+amounts for functions and loops. The checker verifies every reachable successor, including recursive calls, and checks
+that the initial gas bound leaves space for the proposed credit. The getter runs also pass this check with a table
+that admits any initial gas below 2^64. The guarantee about replies applies to the actual checked memory.
+
+The constructor needs a further invariant at statement 5483 in the original image. The number of full words accumulated
+by the deserializer must fit a `u32` before multiplication by 31. The field subtraction in `array_len` gives no bound by
+itself. [A span annotation](../../checker/HairyCairoChecker/Starknet/Span.lean) tracks both pointers from `array_new`,
+through appends and the recursive call, across success and failure variants, and into the storage writer. At loop entry,
+the field distance plus the activation's gas bound is less than 2^32. An append can increase the distance by one.
+The next call must keep at least one unit of gas in the caller to re-establish the invariant. The check uses
+the same debit as the ordinary gas proof. Returning the array retains the strict length bound.
+
+[The span checker](../../checker/HairyCairoChecker/Starknet/SpanTyping.lean) verifies each write to an annotated variable,
+including moves and temporary stores. Function and variable numbers only propose annotations. It checks both branches
+of the conversion of the byte count back to a `u32`. [The replay session](../../checker/HairyCairoChecker/Starknet/SpanWitness.lean)
+requires the post-entry gas counter plus the proposed initial gas credit to be **less than 2^32**. The test starts with
+100,000,000 gas. It checks each frame's counter directly. The ordinary class theorem and source comparison keep their
+original requirements.
+
+[The dispatch proof](../../checker/HairyCairoChecker/Starknet/SpanClass.lean) checks **all 19 entries** together on
+each class. Both the constructor and external table have distinct selectors within their group. Every entry needs its
+signed function, offset, widths and pointer plans. The entry decision agrees for every selector, including an unknown
+one. For calls admitted at up to 100,000,000 gas **after** entry, the same table applies to every smaller counter.
+Given an accepted machine run from a finite memory, conforming replies and the checked System chain, the Sierra
+class then gives the same calls and outcome with settlement and the step bound. A refusal before entry needs no
+chain. This theorem is conditional on the gas ceiling and memory check. It does not establish a source comparison.
+The metadata receipt check has further restrictions. The model excludes internal gas withdrawal failures.
+For getters with empty calldata and a stored length below 2^32, the checker refuses a trace with fewer
+exchanges than the declared number of full words, even on an early failure.
+
+The table records the full replay with sparse CPU reads **before** the addition of the sparse
+result check and the finite history checker. Each image ran the same 50 scenarios, including a name
+of 512 full words followed by 30 pending bytes. Two of the changed witnesses deleted zero-valued
+words from the code and stack. Separately, 12 edits to the actual Cairo files exercised swapped
+arguments, wrong fields, a different mixin, a changed mint call, bad credit arithmetic and altered
+event keys. Each edited file set still parsed and failed the route check.
+
+| Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 87 | 87 | 37 | 290,830 | 16 |
+| Optimized | 87 | 87 | 37 | 290,553 | 16 |
+
+A separate Lean test of the sparse result reader accepted three intact examples and refused all
+59 single-word deletions. They cover an event, a failed storage read and execution information,
+including payloads behind pointers and the final return or panic data. The history test also
+requires rejection of two valid getter witnesses placed after the wrong deployment. One follows
+a commit, the other a rollback. These checks are outside the counts in the table.
+
+The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
+a new placement of the table, completes the record and checks the resulting execution against the original observations.
+It computes finite Pedersen and Poseidon tables in Python. The proofs use the corresponding builtin functions as parameters.
+The wrapper interpreter uses a specific model of the called operations. The proof about those wrappers does not derive
+full Cairo or corelib semantics. The replay does not establish compiler correctness or that all possible executions implement
+the model. The general source comparison above still excludes these three methods.
 
 ### 24.8.5 From the source to optimized CASM
 

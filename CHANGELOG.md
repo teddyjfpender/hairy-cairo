@@ -2,6 +2,16 @@
 
 This file lists what changed for people who use hairy-cairo.
 
+## Unreleased
+
+### Changed
+
+- `hc certify --source` requires a comparison for every entry point. Use
+  `--source-entry` for an explicit subset. The comparison remains experimental.
+- The [counter reader check](docs/spec/metered-counter-literal.md) checks
+  all nine name equations in Lean. The v2 driver requires the original
+  reader on the literal bytes as well as the four metered entry proofs.
+
 ## v1.0.0-rc-alpha
 
 An early candidate for v1.0.0, as source code only. The complete check has not passed on it. [The release notes](docs/release-notes.md) say what was

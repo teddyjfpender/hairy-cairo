@@ -164,6 +164,26 @@ HOOKS = "    impl Hooks of"
 CONFIG_ = "    impl Config of PurseComponent::Config {"
 PURSE = {"constructor", "fill", "held", "total", "unit"}
 GATED = {"constructor", "fill", "hand_over"}
+# A function of a component with the name of the entry point `fill`, and an impl for the contract with a third function of this name.
+NAMESAKE = [("fn open(ref self: ComponentState", "fn fill(ref self: ComponentState"), ("self.gate.open(", "self.gate.fill(")]
+AGAIN = [("        fn check(self: @ComponentState", "        fn again(ref self: ComponentState<TContractState>, keeper: ContractAddress) {\n            self.fill(keeper);\n        }\n\n        fn check(self: @ComponentState")]
+
+
+def third(state):
+    """Use the trait's parameter in the interface and the concrete state in the impl."""
+    def head(ty):
+        return f"fn fill(self: {state.format(state=ty)}, keeper: starknet::ContractAddress)"
+    return NAMESAKE + [("/// Lets one caller in.\n", f"pub trait IThird<T> {{\n    {head('T')};\n}}\n/// Lets one caller in.\n"),
+                       (CONFIG_, f"    impl Third of parts::gate::IThird<ContractState> {{\n        {head('ContractState')} {{}}\n    }}\n\n" + CONFIG_)]
+
+
+# Changes of pool/ after which the reader still accepts every entry point with the class of the changed source.
+POOL_READ = {
+    "a function of a component with the name of an entry point": NAMESAKE,
+    "the same, and another function of the component calls it": (
+        NAMESAKE + AGAIN + [("self.gate.check();\n            self.gate.fill(keeper);", "self.gate.check();\n            self.gate.again(keeper);")]),
+    "the same, and the contract never calls it itself": NAMESAKE + AGAIN + [("self.gate.fill(keeper);", "self.gate.again(keeper);")],
+}
 # Constructs in pool/ that the reader does not know: the change, a part of the reason, and the entry points that use it. An empty
 # set stands for all of them. The compiler accepts each source, so a removed declaration has another one behind it.
 POOL_UNREAD = {
@@ -183,6 +203,11 @@ POOL_UNREAD = {
         [("            self.keeper.write(keeper);", "            self.keeper.write(keeper); let _x: u8 = consteval_int!(1 + 2);")], "macro", {"constructor", "hand_over"}),
     "a second impl for a constant, where the compiler does not look": (
         [("pub mod gate;", "pub mod gate;\nmod spare {\n    impl Spare of super::PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n}")], "`Chosen::UNIT`", {"unit"}),
+    "the same behind an import of everything": (
+        [("pub mod gate;", "pub mod gate;\nmod names {\n    pub use super::PurseComponent::Config as Other;\n}\nmod spare {\n    use super::names::*;\n    pub impl Spare of Other {\n        const UNIT: u8 = 9;\n    }\n}")],
+        "`Chosen::UNIT`", {"unit"}),
+    "a function for the storage of a component with the name of an entry point": (
+        third("starknet::storage::FlattenedStorage<starknet::storage::Mutable<GateComponent::Storage>>"), "two traits have", {"constructor", "hand_over"}),
     "`#[cfg(test)]` on an impl for a constant": (
         [(CONFIG_, "    #[cfg(test)]\n    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "attribute", set()),
     "an impl of `Drop` for another type": (
@@ -192,11 +217,13 @@ POOL_UNREAD = {
     "`unwrap` for a replaced class": ([(REPLACE, REPLACE.replace("unwrap_syscall", "unwrap"))], "", {"swap"}),
 }
 # The same for sources that the compiler rejects. The claim is not about them, but the reader sees what is wrong.
+STATE_COLLISION = "a function for the state of a component with the name of an entry point"
 POOL_INVALID = {
     "a second impl for the hooks": ([(HOOKS, "    impl More of PurseComponent::HooksTrait<ContractState> {}\n\n" + HOOKS)], "needs an impl of", {"constructor", "fill"}),
     "no impl for the hooks": ([("of PurseComponent::HooksTrait<ContractState>", "of PurseComponent::Other<ContractState>")], "impl `Hooks`", set()),
     "a second impl for a constant": ([(CONFIG_, "    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "`Chosen::UNIT`", {"unit"}),
     "no impl for a constant": ([(CONFIG_, CONFIG_.replace("::Config", "::Other"))], "impl `Config`", set()),
+    STATE_COLLISION: (third("@GateComponent::ComponentState<{state}>"), "two traits have", {"constructor", "hand_over"}),
     "a component without `#[substorage(v0)]`": ([("        #[substorage(v0)]\n        gate", "        gate")], "attributes of member `gate`", GATED),
     "the storage of another component": ([("gate: GateComponent::Storage", "gate: PurseComponent::Storage")], "another type than", GATED),
     "the events of another component": ([("GateEvent: GateComponent::Event", "GateEvent: PurseComponent::Event")], "another type than", GATED),
@@ -372,6 +399,8 @@ def verdict(args, source, job, work, seconds=None, official=None):
     if answer["scope"] == "every-entry-point":
         require(len(accepted) == len(rows) == len(job["external"]) + len(job["constructor"]), "a wrong scope")
         require(not job["l1_handler"] and not answer["unread"] and not answer["not_in_source"], "a wrong scope")
+    reasons = [answer.get("reason", ""), *answer["unread"].values(), *(row.get("reason", "") for row in rows.values())]
+    require(all("$" not in why for why in reasons), f"internal name in a refusal: {reasons}")
     require(answer["limits"]["status"] == "experimental", "the answer does not name its limits")
     require(answer["cross_check"]["ran"] == bool(official) and ("did not run" in answer["cross_check"]["meaning"]) != bool(official),
             "the answer does not say whether the cross-check ran")
@@ -559,6 +588,9 @@ def unread(args, original, cases, work, valid=True):
             targets.append(build(args, source, work / f"{name}{at}/class")[0])
         except ValueError as error:
             require(not valid and "Compilation failed" in str(error), f"{case}: {error}")
+            if case == STATE_COLLISION:
+                require(all(part in str(error) for part in ("E2046", "InnerTrait::fill", "IThird::fill")),
+                        f"{case}: the compiler did not report ambiguous receivers: {error}")
         require(valid == (len(targets) == 2), f"{case}: the compiler accepts it")
         for target in targets:
             answer, rows = verdict(args, source, target, source.path.parent)
@@ -570,6 +602,75 @@ def unread(args, original, cases, work, valid=True):
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(one, enumerate(cases.items())))
     return len(cases)
+
+
+def literal_globs(args, work):
+    """A wildcard changes only the entries that use the changed public literal."""
+    text = """pub mod limits {
+    pub const LIMIT: u128 = 7;
+    pub const MIN: u8 = 2;
+}
+#[starknet::contract]
+mod c {
+    use super::limits::*;
+    #[storage]
+    struct Storage {}
+    #[external(v0)]
+    fn high(self: @ContractState) -> u128 { LIMIT }
+    #[external(v0)]
+    fn low(self: @ContractState) -> u8 { MIN }
+}
+"""
+    def at(name, value):
+        path = work / f"glob-{name}.cairo"
+        path.write_text(value)
+        return Source(path, "c", at="sample", edition="2024_07")
+
+    good = [at("plain", text), at("edited", text.replace("= 7;", "= 8;"))]
+    jobs = [build(args, source, work / source.path.stem)[0] for source in good]
+    for i, source in enumerate(good):
+        for j, job in enumerate(jobs):
+            answer, rows = verdict(args, source, job, work)
+            require(set(rows) == {"high", "low"} and rows["low"]["result"] == "accepted"
+                    and (rows["high"]["result"] == "accepted") == (i == j)
+                    and (answer["scope"] == "every-entry-point") == (i == j), f"glob {i} vs {j}: {answer}")
+    for i, source in enumerate(good):
+        answer, _ = verdict(args, source, jobs[i], work, official=jobs[i])
+        require(answer["scope"] == "every-entry-point", f"glob {i} with official class: {answer}")
+    refused = [
+        ("pub const LIMIT", "const LIMIT"),
+        ("pub const MIN", "#[cfg(test)] pub const MIN"),
+        ("pub mod limits", "#[cfg(test)] pub mod limits"),
+        ("pub const MIN", "pub const LIMIT: u128 = 7; pub const MIN"),
+        ("pub const MIN", "pub use super::elsewhere::Other; pub const MIN"),
+        ("pub const MIN", "pub fn unused() {} pub const MIN"),
+        ("= 2;", "= 256;"),
+        ("= 2;", "= 1 + 1;"),
+        ("#[storage]", "const LIMIT: u128 = 7; #[storage]"),
+        ("#[storage]", "use super::limits::LIMIT; #[storage]"),
+        ("#[storage]", "use super::limits::*; #[storage]"),
+        ("use super", "pub use super"),
+        ("#[starknet::contract]", "pub mod limits {} #[starknet::contract]"),
+        ("#[starknet::contract]", "pub use elsewhere::limits; #[starknet::contract]"),
+    ]
+    for i, (old, new) in enumerate(refused):
+        require(text.count(old) == 1, old)
+        source = at(str(i), text.replace(old, new))
+        answer, _ = verdict(args, source, jobs[0], work)
+        require(answer["result"] == "refused" and "`*`" in answer["reason"], f"glob {old} to {new}: {answer}")
+    return len(refused)
+
+
+def still_read(args, work):
+    """Every entry point of a source of `POOL_READ` is accepted with its own class."""
+    def one(row):
+        at, (case, pairs) = row
+        source = rewritten(POOL, pairs, work / f"read{at}")
+        answer, rows = verdict(args, source, build(args, source, work / f"read{at}/class")[0], source.path.parent)
+        require(answer["scope"] == "every-entry-point" and GATED <= rows.keys(), f"{case}: {rows}")
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        list(pool.map(one, enumerate(POOL_READ.items())))
+    return len(POOL_READ)
 
 
 def split(choice, rest, x, number):
@@ -972,6 +1073,8 @@ def main():
         print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
         print(f"meaning: {misread(args, work)} sources that were once accepted with another class are not any more, and an L1 handler and an unknown component are named")
         print(f"cross-check: {crossed(args, work)} other classes in the place of the official one take exactly the changed entry points away")
+        print(f"wildcards: checked two compiled classes, their crossed inputs and {literal_globs(args, work)} refusals")
+        print(f"namesakes: {still_read(args, work)} sources with a function of a component that has the name of an entry point are read")
         count = unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)
         print(f"constructs: {count} valid sources are refused where they use what is not read, and "
               f"{unread(args, POOL, POOL_INVALID, work, valid=False)} invalid ones")

@@ -47,7 +47,8 @@ UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "state
         "official_refusal", "compiled_class_hash", "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 # Only with `--source`: what the comparison with the Cairo source says. It is no claim.
-ASKED_SOURCE = {"status", "experimental", "proved", "meaning", "help", "files", "contract", "entries", "required", "not_in_source", "unread"}
+ASKED_SOURCE = {"status", "experimental", "proved", "meaning", "help", "files", "contract", "entries", "required", "not_in_source", "unread",
+                "requested_scope", "complete"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site",
           "runs", "theorem", "premises", "entry_points"}
 ENTRY = {"kind", "selector", "name", "false_name", "function", "function_id", "statement", "offset", "finished_calls", "reason",
@@ -2004,6 +2005,11 @@ def from_source(t: Tests) -> None:
         require(check["offers"] == check["claims"] == [] and check["status"] == found["status"], f"a claim: {check}")
         require(not report["source_covered"] and not any(p["checked_by"] == FROM_SOURCE for p in report["units"][0]["proved"]),
                 "the comparison counts as a proof about the source")
+        named = "--source-entry" in more
+        require(found["requested_scope"] == ("named-entry-points" if named else "every-entry-point"), "source request scope")
+        if check["receipt"]:
+            full = check["receipt"]["result"] == "accepted" and check["receipt"]["scope"] == "every-entry-point"
+            require(found["complete"] is full and (named or result != "certified" or full), "source coverage")
         return report, check, found
 
     # Accepted. The rest of the report is as before, with one row more in the list of what is not covered.
@@ -2031,17 +2037,19 @@ def from_source(t: Tests) -> None:
     # A changed source is refused at the entry point that changed, with the name and the reason.
     other = program(t.work, "source/changed.cairo", text.replace("read() + amount", "read() - amount"))
     require(other.read_text() != text, "no change")
-    report, check, found = ask(other)
+    report, check, found = ask(other, result="not-certified")
     rows = {e["name"]: e for e in found["entries"]}
     require(rows["get_balance"]["accepted"] and not rows["increase_balance"]["accepted"]
             and rows["increase_balance"]["reason"].startswith("sierra: "), f"a changed source: {rows}")
-    require("1 of 2 entry points" in check["reason"], f"an answer in part: {check['reason']}")
-    ask(other, "--source-entry", "get_balance")
+    require(check["status"] == "refused" and check["receipt"]["result"] == "accepted" and not found["complete"]
+            and "increase_balance: sierra: " in check["reason"] and report["next"] == found["help"], "partial default comparison")
+    report, check, found = ask(other, "--source-entry", "get_balance")
+    require("1 of 2 entry points" in check["reason"] and not found["complete"], f"an answer in part: {check['reason']}")
     for names, wrong in (("increase_balance", "increase_balance: sierra: "), ("get_balance,nothing", "nothing: the source has no entry point")):
         report, check, found = ask(other, "--source-entry", names, result="not-certified")
         require(wrong in " ".join(report["reasons"]) and wrong in check["reason"] and report["next"] == found["help"], f"{names}: {report['reasons']}")
         require(check["status"] == "refused" and not all(r["accepted"] for r in found["required"]), f"{names}: {found['required']}")
-    # Without a name, one accepted entry point is enough, and none is not.
+    # No entry point accepted.
     none = program(t.work, "source/none.cairo", other.read_text().replace("            self.balance.read()\n", "            1\n"))
     report, check, _ = ask(none, result="not-certified")
     require(all(f"external {name}: sierra: " in " ".join(report["reasons"]) for name in ("get_balance", "increase_balance")), f"{report['reasons']}")
@@ -2062,9 +2070,10 @@ def from_source(t: Tests) -> None:
     require(tables["l1_handler"] == [[str(int(handler["selector"], 16)), handler["function"], handler["offset"]]], f"the L1 handler: {tables}")
     require({"kind": "l1-handler", "selector": handler["selector"], "name": "handle_deposit"} in found["not_in_source"]
             and not any(e["accepted"] and e["name"] == "handle_deposit" for e in found["entries"]), f"an L1 handler: {found}")
-    shown = subprocess.run([t.args.hc, "certify", folder / "token_bridge__token_bridge.contract_class.json", "--source", contracts_ / "token_bridge.cairo",
-                            "--source-at", "cairo_level_tests::contracts::token_bridge"], env=t.tools(), capture_output=True, text=True, check=True).stdout
-    shown = " ".join(shown.split())
+    run = subprocess.run([t.args.hc, "certify", folder / "token_bridge__token_bridge.contract_class.json", "--source", contracts_ / "token_bridge.cairo",
+                          "--source-at", "cairo_level_tests::contracts::token_bridge"], env=t.tools(), capture_output=True, text=True)
+    shown = " ".join(run.stdout.split())
+    require(run.returncode == 1 and "l1_handler selector" in shown, "an L1 handler must block the default comparison")
     require("in the class, and not compared with the source: l1-handler handle_deposit. The reader knows no L1 handlers" in shown
             and "not accepted: handle_deposit: " in shown and "external handle_deposit" not in shown, f"the text about an L1 handler: {shown}")
     require(check["receipt"]["scope"] == "accepted-entry-points" and "class-entries.json" in report["units"][0]["sha256"], "scope")
@@ -2108,6 +2117,7 @@ def from_source(t: Tests) -> None:
                [["not_in_source"], [{"kind": "l1_handler", "selector": "1"}]], [["source_sha256"], {}], [["cross_check", "ran"], True],
                [["limits"], {}], [["limits", "status"], "proved"], [["required"], ["get_balance"]], [["original"], {"result": "accepted"}],
                [["entries", 0, "selector"], "1"], [["entries", 0, "kind"], "constructor"], [["entries", 0, "premises"], []],
+               [["entries", 0, "name"], "other_name"], [["theorem"], "Other.V1.Contract.follows"],
                [["entries", 0, "reason"], "no"], [["entries", 0, "result"], "refused"]]
     changes += [[[key], "0" * 64] for key in receipt if key.endswith("_sha256") and key != "source_sha256"]
     for change in changes:

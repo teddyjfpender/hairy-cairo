@@ -108,14 +108,56 @@ example : config "use super::q::Theirs;" "mod q { use super::p::part; pub impl T
 example : config "" = none := by decide +kernel
 example : config (mine "7" ++ " impl Two of part::Config { const UNIT: u128 = 8; }") = none := by decide +kernel
 example : config (mine "7") "" ", impl X: Config" (trait_ ++ " impl Two of Config { const UNIT: u128 = 8; }") = none := by decide +kernel
-example : config (mine "7") "mod q { impl Two of super::p::part::Config { const UNIT: u128 = 8; } }" = none := by decide +kernel
 example : config (mine "7") "mod q { impl Two of super::p::part::Config { #[cfg(test)] const UNIT: u128 = 8; const UNIT: u128 = 9; } }" = none := by
   decide +kernel
 example : config (mine "7") "mod q { impl Two<S> of super::p::part::Config { const UNIT: u128 = 8; } }" = none := by decide +kernel
 
-/-- One impl that the contract does not have in scope, that has another name too, or that can be absent. -/
+/-- With these modules the constant is not read, and a function that does not use it still is. -/
+private def undecided (extra : String) : Bool :=
+  config (mine "7") extra = none && ran (part ", impl X: Config" "self.sum.read()" trait_) (mine "7") extra = five
+
+private def behind : String := "mod r { pub use super::p::part::Config as Foo; } "
+
+/-- An impl whose trait the reader does not find: behind an import of everything, behind a module that the parser cannot read, and in a text that it cannot
+read. The compiler does not look there, but the reader refuses. -/
+example : undecided (behind ++ "mod w { mod q { use super::super::r::*; pub impl Two of Foo { const UNIT: u128 = 8; } } }") := by decide +kernel
+example : undecided (behind ++ "mod w { pub mod s { pub use super::super::r::*; } } mod q { impl Two of super::w::s::Foo { const UNIT: u128 = 8; } }") := by
+  decide +kernel
+example : undecided (behind ++ "mod q { use super::r::Foo; pub(crate) impl Two of Foo { const UNIT: u128 = 8; } }") := by decide +kernel
+/-- A scoped impl of a distinct, resolved trait is harmless. With an unresolved target or an extra attribute it still blocks the rewrite. -/
+private def scopedImpl (attr : String) (target : String) : String :=
+  "mod q { pub trait Other<T> { fn value(self: @T) -> u128; } " ++ attr ++ " pub(crate) impl Two<T> of " ++ target ++
+  "<T> { fn value(self: @T) -> u128 { 8 } } }"
+example : config (mine "7") (scopedImpl "" "Other") = back 7 := by decide +kernel
+example : undecided (scopedImpl "" "Unknown") := by decide +kernel
+example : undecided (scopedImpl "#[cfg(test)]" "Other") := by decide +kernel
+/-- A destructor alias blocks erasure of the Drop bound. It cannot provide
+the unrelated component constant. Require its exact binding and body. -/
+private def destructor (imports : String) (body : String := "") : String :=
+  "mod q { " ++ imports ++ " impl D<U> of Another<U> { fn destruct(self: U) nopanic { " ++ body ++ " } } }"
+
+private def importedDestructor := "use core::traits::Destruct as Another;"
+
+example : config (mine "7") (destructor importedDestructor) = back 7 := by decide +kernel
+example : dropping "" (destructor importedDestructor) = none := by decide +kernel
+example : undecided (destructor "") := by decide +kernel
+example : undecided (destructor "use super::p::part::Config as Another;") := by decide +kernel
+example : undecided (destructor (importedDestructor ++ "struct Another {}")) := by decide +kernel
+example : undecided (destructor ("mod core {} " ++ importedDestructor)) := by decide +kernel
+example : undecided (destructor ("#[cfg(test)] " ++ importedDestructor)) := by decide +kernel
+example : undecided (destructor importedDestructor "let _x = self;") := by decide +kernel
+
+/-- An alias that leads to the impl, one that leads to nothing that is known, and a second impl. -/
+example : undecided "mod q { impl Other = crate::c::Mine; }" := by decide +kernel
+example : undecided "mod w { pub mod s { pub use core::traits::*; } } mod q { impl Other = super::w::s::More; }" := by decide +kernel
+example : undecided "mod q { impl Two of super::p::part::Config { const UNIT: u128 = 8; } }" := by decide +kernel
+/-- Impls of traits of the corelib, and an unreadable module without an impl, change nothing. -/
+example : config (mine "7") "mod q { use core::traits::Into as Foo; struct A { } impl B of Copy<A> { } impl C of core::traits::Drop<A> { } impl D of Foo<A, u8> { } }" =
+    back 7 := by decide +kernel
+example : config (mine "7") "mod w { mod q { use core::traits::*; const FOUR: u8 = 4; } }" = back 7 := by decide +kernel
+
+/-- One impl that the contract does not have in scope, or that can be absent. -/
 example : config "" "mod q { pub impl Theirs of super::p::part::Config { const UNIT: u128 = 9; } }" = none := by decide +kernel
-example : config (mine "7") "mod q { impl Other = crate::c::Mine; }" = none := by decide +kernel
 example : config ("#[cfg(test)] " ++ mine "7") = none := by decide +kernel
 example : config (mine "7") "mod q { #[cfg(test)] impl Two of super::p::part::Config { const UNIT: u128 = 8; } }" = none := by decide +kernel
 

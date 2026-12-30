@@ -19,16 +19,16 @@ use serde_json::{Map, Value, json};
 use super::checks::{Answer, Check, Checker, Status, read};
 use super::claims;
 use super::unit::{
-    CASM, CERT, COSTS, ENTRIES, ORIGINAL, ORIGINAL_COSTS, ORIGINAL_SIERRA, SIERRA, SIGNATURES,
-    TARGET, Unit,
+    CASM, CERT, COSTS, ENTRIES, Entry, ORIGINAL, ORIGINAL_COSTS, ORIGINAL_SIERRA, SIERRA,
+    SIGNATURES, TARGET, Unit,
 };
 use crate::problem::{Code, Problem};
 use crate::process;
 
 pub(super) const ID: &str = "contract-source";
 
-/// The end of the name of the theorem about an accepted entry point.
-const THEOREM: &str = ".V1.Contract.follows";
+/// The name of the theorem about an accepted entry point.
+const THEOREM: &str = "HairyCairoChecker.V1.Contract.follows";
 /// The module of the first file, if the user names none. The checker has the same default.
 const HOME: &str = "crate";
 const EVERY: &str = "every-entry-point";
@@ -50,14 +50,15 @@ const ADVICE: &str = "look at the reason of each entry point. The source and the
     several contracts, name one with --source-contract. Give the files of components with --source-module";
 
 #[derive(Debug, Default, clap::Args)]
+#[group(id = "CertifySource")]
 pub(super) struct Options {
     /// Experimental: also compare the entry points of a contract class with this Cairo file, which has the
-    /// contract. Our reader of Cairo is trusted and not proved, so this gives no claim. Exit code 1 if no
-    /// entry point is accepted.
+    /// contract. Requires all class and source entry points and no unread components unless --source-entry
+    /// names a subset. Our reader of Cairo is trusted and not proved, so this gives no claim.
     #[arg(long, value_name = "FILE")]
     pub(super) source: Option<PathBuf>,
-    /// Fail with exit code 1 unless this entry point is accepted by the comparison with --source. Repeat
-    /// it, or separate names by commas.
+    /// Limit the requirement of --source to these names. Each must be accepted. Repeat the option or
+    /// separate names by commas.
     #[arg(long, value_name = "NAME", value_delimiter = ',', requires = "source",
         value_parser = NonEmptyStringValueParser::new())]
     source_entry: Vec<String>,
@@ -199,24 +200,30 @@ fn compare(unit: &Unit, checker: &Checker, asked: &Asked, rows: &[Check]) -> Che
     // A refusal has the same form, because it gives a reason for each entry point.
     if output.status.code() == Some(1) && !output.stdout.is_empty() && output.stderr.is_empty() {
         return match verified(unit, asked, &output.stdout, false) {
-            Ok(receipt) => {
-                let why = gaps(asked, &receipt).join(". ");
-                Check { receipt: Some(receipt), ..check.says(Status::Refused, why) }
-            }
+            Ok(receipt) => decide(asked, receipt),
             Err(e) => check.says(Status::Failed, format!("{e:#}")),
         };
     }
     match read(output) {
         Answer::Accepted(bytes) => match verified(unit, asked, &bytes, true) {
-            Ok(receipt) => {
-                let reason = partial(&receipt);
-                Check { reason, ..check.accepts(None, receipt) }
-            }
+            Ok(receipt) => decide(asked, receipt),
             Err(e) => check.says(Status::Untrusted, format!("{e:#}")),
         },
         Answer::Untrusted(why) => check.says(Status::Untrusted, why),
         Answer::Refused(why) | Answer::Failed(why) => check.says(Status::Failed, why),
     }
+}
+
+/// The checker can accept some entries and leave others unread. Retain its exact receipt, but require
+/// the whole comparison by default. A named request is already checked against every named row in `expected`.
+fn decide(asked: &Asked, receipt: Value) -> Check {
+    let check = Check::new(ID, &[]);
+    if receipt["result"] == "accepted" && (!asked.entries.is_empty() || receipt["scope"] == EVERY) {
+        let reason = partial(&receipt);
+        return Check { reason, ..check.accepts(None, receipt) };
+    }
+    let why = gaps(asked, &receipt).join(". ");
+    Check { receipt: Some(receipt), ..check.says(Status::Refused, why) }
 }
 
 /// The answer, if it is one that these files and these options can have.
@@ -245,25 +252,52 @@ const KINDS: [(&str, &str); 3] =
     [("external", "external"), ("constructor", "constructor"), HANDLER];
 const HANDLER: (&str, &str) = ("l1-handler", "l1_handler");
 
-/// The only answer that fits this class and these verdicts. The verdict, the premises and the reason of an entry
-/// point come from the checker, and everything that follows from the files is made here.
-fn expected(unit: &Unit, asked: &Asked, verdict: &Value) -> Result<Value> {
+/// Reconstruct coverage from the class itself. A name, a count or a selector without its dispatch kind
+/// cannot identify an entry. The checker currently emits only external and constructor source rows.
+fn dispatch(class: &[Entry], answers: &[Value]) -> Result<(Vec<Value>, Vec<Value>)> {
     let known: Vec<(&str, String)> = KINDS
         .iter()
         .flat_map(|(kind, name)| {
-            let entries = unit.entries.iter().filter(move |entry| entry.kind == *kind);
+            let entries = class.iter().filter(move |entry| entry.kind == *kind);
             entries.map(move |entry| (*name, entry.number.to_string()))
         })
         .collect();
-    let answers = verdict["entries"].as_array().context("the answer has no entry points")?;
+    let mut left: BTreeSet<_> =
+        known.iter().map(|(kind, selector)| (*kind, selector.as_str())).collect();
+    ensure!(left.len() == class.len(), "an unknown kind or a repeated selector in the class");
     let mut seen = BTreeSet::new();
     let mut entries = Vec::new();
     for answer in answers {
         let (kind, selector) = (text(&answer["kind"]), text(&answer["selector"]));
         let (kind, selector) = kind.zip(selector).context("an entry point without a selector")?;
+        ensure!(matches!(kind, "external" | "constructor"), "unknown source entry kind {kind}");
         ensure!(seen.insert((kind, selector)), "the answer has an entry point twice");
-        entries.push(row(answer, known.contains(&(kind, selector.to_owned())))?);
+        let name = text(&answer["name"]).context("an entry point without a name")?;
+        let number = selector.parse::<BigUint>().context("invalid source selector")?;
+        ensure!(
+            number.to_string() == selector && crate::names::fits(name, &format!("0x{number:x}")),
+            "the selector does not match the name {name}"
+        );
+        let entry = row(answer, left.remove(&(kind, selector)))?;
+        ensure!(
+            kind != "constructor" || name == "constructor" || entry["result"] != "accepted",
+            "an accepted constructor with the wrong name"
+        );
+        entries.push(entry);
     }
+    let missing = known
+        .iter()
+        .filter(|(kind, selector)| left.contains(&(*kind, selector.as_str())))
+        .map(|(kind, selector)| json!({"kind": kind, "selector": selector}))
+        .collect();
+    Ok((entries, missing))
+}
+
+/// The only answer that fits this class and these verdicts. The verdict, the premises and the reason of an entry
+/// point come from the checker, and everything that follows from the files is made here.
+fn expected(unit: &Unit, asked: &Asked, verdict: &Value) -> Result<Value> {
+    let answers = verdict["entries"].as_array().context("the answer has no entry points")?;
+    let (entries, mut missing) = dispatch(&unit.entries, answers)?;
     let accepted = entries.iter().filter(|row| row["result"] == "accepted").count();
     let refused = |name: &&String| {
         let mut own = entries.iter().filter(|row| row["name"] == name.as_str()).peekable();
@@ -281,12 +315,9 @@ fn expected(unit: &Unit, asked: &Asked, verdict: &Value) -> Result<Value> {
     } else {
         Some(format!("required and not accepted: {}", lacking.join(", ")))
     };
-    let missing =
-        known.iter().filter(|(kind, selector)| !seen.contains(&(*kind, selector.as_str())));
-    let missing: Vec<Value> = missing
-        .filter(|_| !whole)
-        .map(|(kind, selector)| json!({"kind": kind, "selector": selector}))
-        .collect();
+    if whole {
+        missing.clear();
+    }
     let unread =
         verdict["unread"].as_object().context("the answer does not say what it left out")?;
     ensure!(unread.values().all(|why| text(why).is_some()), "a part is left out without a reason");
@@ -298,9 +329,10 @@ fn expected(unit: &Unit, asked: &Asked, verdict: &Value) -> Result<Value> {
     );
     let meaning =
         text(&verdict["cross_check"]["meaning"]).context("no word about a cross-check")?;
-    let theorem = text(&verdict["theorem"]).filter(|name| name.ends_with(THEOREM));
-    let theorem =
-        theorem.context("the answer names a theorem that this version of hc does not know")?;
+    ensure!(
+        verdict["theorem"] == THEOREM,
+        "the answer names a theorem that this version of hc does not know"
+    );
     let sources: Map<String, Value> =
         asked.files.iter().map(|f| (f.module.clone(), json!(sha256_hex(&f.bytes)))).collect();
     let mut receipt = json!({
@@ -308,7 +340,7 @@ fn expected(unit: &Unit, asked: &Asked, verdict: &Value) -> Result<Value> {
         "result": if reason.is_none() { "accepted" } else { "refused" },
         "scope": if every { EVERY } else { "accepted-entry-points" },
         "entries": entries, "not_in_source": missing, "unread": unread, "limits": verdict["limits"],
-        "cross_check": {"ran": false, "meaning": meaning}, "theorem": theorem, "source_sha256": sources,
+        "cross_check": {"ran": false, "meaning": meaning}, "theorem": THEOREM, "source_sha256": sources,
         "sierra_sha256": unit.digest(SIERRA), "casm_sha256": unit.digest(CASM),
         "certificate_sha256": unit.digest(CERT), "costs_sha256": unit.digest(COSTS),
         "entries_sha256": unit.digest(ENTRIES),
@@ -416,10 +448,19 @@ fn gaps(asked: &Asked, receipt: &Value) -> Vec<String> {
         let why = row["reason"].as_str().unwrap_or_default();
         format!("{}: {why}", title(row, &receipt["not_in_source"]))
     };
-    if asked.entries.is_empty() {
-        return entries.iter().filter(refused).map(line).collect();
-    }
     let mut lines = Vec::new();
+    if asked.entries.is_empty() {
+        lines.extend(entries.iter().filter(refused).map(line));
+        for entry in rows(&receipt["not_in_source"]) {
+            let kind = entry["kind"].as_str().unwrap_or_default();
+            let selector = entry["selector"].as_str().unwrap_or_default();
+            lines.push(format!("{kind} selector {selector} is missing from the source comparison"));
+        }
+        for (part, why) in receipt["unread"].as_object().into_iter().flatten() {
+            lines.push(format!("{part} was not read: {}", why.as_str().unwrap_or_default()));
+        }
+        return lines;
+    }
     for name in &asked.entries {
         let own: Vec<_> = entries.iter().filter(|row| row["name"] == name.as_str()).collect();
         if own.is_empty() {
@@ -437,10 +478,13 @@ pub(super) fn reasons(unit: &Unit, checks: &[Check]) -> Vec<String> {
     };
     match (check.status, &check.receipt) {
         (Status::Accepted | Status::Failed | Status::Untrusted, _) => Vec::new(),
-        (_, Some(receipt)) => gaps(asked, receipt)
-            .iter()
-            .map(|why| format!("not accepted from the source: {why}"))
-            .collect(),
+        (_, Some(receipt)) => {
+            let mut missing = gaps(asked, receipt);
+            if missing.is_empty() {
+                missing.push("the comparison did not cover the requested entry points".to_owned());
+            }
+            missing.iter().map(|why| format!("not accepted from the source: {why}")).collect()
+        }
         (_, None) => {
             let why = check.reason.as_deref().unwrap_or("no reason given");
             vec![format!("the comparison with the source did not run: {why}")]
@@ -470,16 +514,19 @@ pub(super) fn section(unit: &Unit, checks: &[Check], trusted: bool) -> Option<Va
                    "sha256": sha256_hex(&file.bytes)})
         })
         .collect();
-    let class = |row: &Value| {
-        let number = row["selector"].as_str().and_then(|n| n.parse::<BigUint>().ok());
-        let own = unit.entries.iter().find(|entry| Some(&entry.number) == number.as_ref());
-        let selector = own.map(|entry| entry.selector.clone());
-        let selector = selector.or_else(|| number.map(|n| format!("0x{n:x}")));
-        (selector, own.and_then(|entry| entry.name.clone()))
-    };
     let kind = |row: &Value| {
         let name = row["kind"].as_str().unwrap_or_default();
         KINDS.iter().find(|(_, known)| *known == name).map(|(kind, _)| *kind)
+    };
+    let class = |row: &Value| {
+        let number = row["selector"].as_str().and_then(|n| n.parse::<BigUint>().ok());
+        let own = unit
+            .entries
+            .iter()
+            .find(|entry| Some(entry.kind) == kind(row) && Some(&entry.number) == number.as_ref());
+        let selector = own.map(|entry| entry.selector.clone());
+        let selector = selector.or_else(|| number.map(|n| format!("0x{n:x}")));
+        (selector, own.and_then(|entry| entry.name.clone()))
     };
     let entries: Vec<Value> = rows(&receipt["entries"])
         .iter()
@@ -509,6 +556,8 @@ pub(super) fn section(unit: &Unit, checks: &[Check], trusted: bool) -> Option<Va
     let help = (trusted && status == Status::Refused).then_some(ADVICE);
     Some(json!({
         "status": status.name(), "experimental": true, "proved": false,
+        "requested_scope": if asked.entries.is_empty() { EVERY } else { "named-entry-points" },
+        "complete": receipt["result"] == "accepted" && receipt["scope"] == EVERY,
         "meaning": MEANING, "help": help, "files": files, "contract": asked.contract, "entries": entries,
         "required": required, "not_in_source": missing, "unread": receipt["unread"],
     }))
@@ -546,6 +595,13 @@ pub(super) fn print(
         return;
     }
     out.push_str("\n  Compared with the Cairo source (experimental)\n");
+    if found["requested_scope"] == EVERY {
+        out.push_str("  Required: every class and source entry point, with no unread component.\n");
+    } else {
+        let names: Vec<_> =
+            rows(&found["required"]).iter().filter_map(|row| text(&row["name"])).collect();
+        paragraph(out, "  Required only: ", 6, &names.join(", "));
+    }
     paragraph(out, "  ", 2, found["meaning"].as_str().unwrap_or_default());
     for file in rows(&found["files"]) {
         let [module, path] = ["module", "path"].map(|key| file[key].as_str().unwrap_or_default());
@@ -608,6 +664,83 @@ mod tests {
         }
     }
 
+    fn entry(kind: &'static str, name: &str) -> Entry {
+        let selector = crate::names::selector(name);
+        let number = BigUint::parse_bytes(&selector.as_bytes()[2..], 16).unwrap();
+        Entry { kind, selector, number, name: None, false_name: None, function: 0, offset: 0 }
+    }
+
+    fn accepted_row(kind: &'static str, name: &str) -> Value {
+        json!({"kind":kind, "name":name, "selector":entry(kind, name).number.to_string(),
+            "result":"accepted", "price":1, "steps":2, "premises":claims::ALWAYS})
+    }
+
+    #[test]
+    fn coverage_matches_distinct_dispatch_keys_and_names() {
+        let class = [entry("external", "get"), entry("constructor", "constructor")];
+        let get = accepted_row("external", "get");
+        let init = accepted_row("constructor", "constructor");
+        let all = [init.clone(), get.clone()];
+        assert_eq!(dispatch(&class, &all).unwrap(), (all.to_vec(), vec![]));
+        let (_, missing) = dispatch(&class, std::slice::from_ref(&get)).unwrap();
+        assert_eq!(missing, [json!({"kind":"constructor", "selector":init["selector"]})]);
+        assert!(dispatch(&class, &[get.clone(), get.clone()]).is_err());
+        assert!(dispatch(&[entry("external", "get"), entry("external", "get")], &all).is_err());
+        assert!(dispatch(&class, &[accepted_row("external", "other")]).is_err());
+        for (field, value) in [
+            ("name", json!("renamed")),
+            ("kind", json!("constructor")),
+            ("kind", json!("l1_handler")),
+            ("selector", json!("01")),
+        ] {
+            let mut changed = get.clone();
+            changed[field] = value;
+            assert!(dispatch(&class, &[changed]).is_err());
+        }
+        // Equal numeric selectors in two dispatch tables are still two distinct obligations.
+        let mixed = [entry("external", "get"), entry("l1-handler", "get")];
+        let (_, missing) = dispatch(&mixed, &[get]).unwrap();
+        assert_eq!(missing, [json!({"kind":"l1_handler", "selector":mixed[1].number.to_string()})]);
+        assert!(dispatch(&mixed, &[accepted_row("l1_handler", "get")]).is_err());
+    }
+
+    #[test]
+    fn a_partial_receipt_can_only_satisfy_an_explicit_request() {
+        let all = asked(&[]);
+        let some = asked(&["get"]);
+        let get = accepted_row("external", "get");
+        let mut receipt = json!({"result":"accepted", "scope":EVERY, "entries":[get],
+                                 "not_in_source":[], "unread":{}});
+        assert_eq!(decide(&all, receipt.clone()).status, Status::Accepted);
+        receipt["scope"] = json!("accepted-entry-points");
+        for (field, value, reason) in [
+            (
+                "not_in_source",
+                json!([{"kind":"l1_handler","selector":"5"}]),
+                "l1_handler selector 5",
+            ),
+            ("unread", json!({"token":"unsupported"}), "token was not read"),
+            (
+                "entries",
+                json!([get, {"name":"set","kind":"external","result":"refused",
+                "reason":"changed"}]),
+                "external set: changed",
+            ),
+        ] {
+            let mut part = receipt.clone();
+            part[field] = value;
+            let refused = decide(&all, part.clone());
+            assert_eq!(refused.status, Status::Refused);
+            assert!(refused.reason.unwrap().contains(reason));
+            assert_eq!(refused.receipt.as_ref(), Some(&part));
+            part["required"] = json!(["get"]);
+            assert_eq!(decide(&some, part).status, Status::Accepted);
+        }
+        receipt["result"] = json!("refused");
+        receipt["reason"] = json!("required and not accepted: missing");
+        assert_eq!(decide(&asked(&["missing"]), receipt).status, Status::Refused);
+    }
+
     #[test]
     fn a_refusal_names_the_entry_point_and_the_reason() {
         let row = |name: &str, result: &str| json!({"kind": "external", "name": name, "result": result, "reason": "why"});
@@ -627,7 +760,15 @@ mod tests {
         }
         handler["not_in_source"] =
             json!([{"kind": "l1_handler", "selector": "2"}, {"kind": "external", "selector": "3"}]);
-        assert_eq!(gaps(&asked(&[]), &handler), ["b: why", "external c: why"]);
+        assert_eq!(
+            gaps(&asked(&[]), &handler),
+            [
+                "b: why",
+                "external c: why",
+                "l1_handler selector 2 is missing from the source comparison",
+                "external selector 3 is missing from the source comparison"
+            ]
+        );
         let whole = json!({"entries": [], "reason": "source: no"});
         assert_eq!(gaps(&asked(&["a"]), &whole), ["source: no"]);
     }

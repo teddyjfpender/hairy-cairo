@@ -296,16 +296,23 @@ LIR_RECEIPT_LABELS = (
 )
 
 
+# Public wire identities are data. Keep each exact spelling local to
+# its consumer, including the quotes and declaration around the name.
+PUBLIC_LABELS = {
+    "rs/hc-cli/src/lir.rs": LIR_RECEIPT_LABELS,
+    "rs/hc-cli/src/certify/cairo.rs": ('const THEOREM: &str = "HairyCairoChecker.V1.Contract.follows";',),
+}
+
+
 def check_impl_deps() -> None:
     for root in ("hs", "rs"):
         for suffix in (".hs", ".rs", ".cabal", ".toml", ".project"):
             for path in files(REPO / root, suffix):
                 text = path.read_text()
-                if path == REPO / "rs/hc-cli/src/lir.rs":
-                    for label in LIR_RECEIPT_LABELS:
-                        if text.count(label) != 1:
-                            fail("DEP-3", f"expected a single public receipt field {label}")
-                        text = text.replace(label, "", 1)
+                for label in PUBLIC_LABELS.get(path.relative_to(REPO).as_posix(), ()):
+                    if text.count(label) != 1:
+                        fail("DEP-3", f"expected a single public receipt field {label}")
+                    text = text.replace(label, "", 1)
                 if CHECKER_INTERNALS.search(text):
                     fail("DEP-3", f"{path.relative_to(REPO)} references checker internals")
 

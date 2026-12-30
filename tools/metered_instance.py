@@ -3,8 +3,6 @@
 Only the compiled class fields and nominal type trees become Lean literals.
 Caller-provided method names, filenames and free-form text never enter Lean.
 """
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from graphlib import TopologicalSorter
 from pathlib import Path
 import os
 import re
@@ -12,6 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lean_execution import build_graph  # noqa: E402
 from check_class_binding import PRIME, canonical, digest, require  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
@@ -206,7 +205,7 @@ def compile_module(lean, env, work, name, data):
     (work / f"{name}.lean").write_bytes(data)
     result = subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true",
                              "-DautoImplicit=false", "-o", f"{name}.olean", f"{name}.lean"],
-                            cwd=work, env=env, timeout=300, capture_output=True, text=True)
+                            cwd=work, env=env, timeout=900, capture_output=True, text=True)
     require(result.returncode == 0 and not result.stderr,
             f"Lean failed on {name}: " + (result.stderr + result.stdout)[:700])
     return result.stdout
@@ -220,19 +219,9 @@ def compile_closure(lean, env, work, files):
     """
     graph = {name: imports(data) for name, data in files.items()}
     require(all(dep in files for deps in graph.values() for dep in deps), "missing proof source")
-    order = TopologicalSorter(graph)
-    order.prepare()
     jobs = int(os.environ.get("HC_CHECK_JOBS") or 2)
     require(jobs > 0, "HC_CHECK_JOBS must be positive")
-    active = {}
-    with ThreadPoolExecutor(max_workers=min(jobs, 3)) as pool:
-        while order.is_active():
-            for module in order.get_ready():
-                future = pool.submit(compile_module, lean, env, work, module, files[module])
-                active[future] = module
-            for finished in wait(active, return_when=FIRST_COMPLETED).done:
-                finished.result()
-                order.done(active.pop(finished))
+    build_graph(graph, lambda name: compile_module(lean, env, work, name, files[name]), jobs)
 
 
 def check(lean, env, work, plan, index, counter, files):

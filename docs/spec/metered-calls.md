@@ -217,6 +217,50 @@ worlds, a u128 counter and amount, enough steps for both frames, and an
 initial u64 budget of at least 129,400. The child receives the initial
 budget less 119,400 and spends 1,570 in 16 steps.
 
+The [source adapter](../../tools/MeteredCounterPolicySource.lean) adds
+`MeteredCounter.Source.Live.source_pair`. It connects the original bytes
+and both selectors to the paired theorem. It maps the complete parent
+journal to the exchanges consumed by the source action. No bit is
+supplied as evidence of a reply. The policy choice selects a concrete
+callee image and the child must execute it. This checks the original
+caller and two specific deployments in the testing ABI. It does not
+derive the registry from authenticated state or make the general SDK
+counter policy accept a nonempty registry. The driver now needs both
+Lean toolchains and the source setup in [the reader guide](metered-counter-source.md).
+
+The [schedule](../../tools/MeteredCounterPolicySchedule.lean) takes a list
+of callers, amounts, gas budgets and two step limits per call. The initial
+worlds, counter address and Boolean policy stay fixed at the start of the
+test. Each subsequent request uses the worlds published by the previous
+pair. `admitCalls` needs only the initial count and public data.
+For a given `Initial` the [history proof](../../tools/MeteredCounterPolicyHistory.lean)
+states that this check succeeds exactly when a linked list of verified
+pairs exists. `exact_history` fixes every receipt and the final worlds.
+`source_history` relates each parent journal to the original source and
+gives the exact event suffix, remaining gas and both CPU counts.
+`balance_and_cost` bounds total steps by 145 per pair and accounts for
+the initial count as the final count plus all emitted amounts. A debit
+of zero still emits one event. Storage outside the counter slot and the
+policy world must be preserved.
+
+The six-call control starts at seven. Two failed events, one failed write,
+one successful debit of seven, one underflow and one zero debit end at
+zero with event payloads `[7, 0]`. The total is 777,200 testing gas and
+812 exclusive steps across both frames. Denying the same calls leaves
+seven and emits nothing. The driver checks the schedule in both kernels
+and requires a separate import audit of the history in the VM kernel.
+
+The Rust testing runner also executes the schedule with a fresh registry
+for each policy. A single constructor precedes the six pairs. A getter
+reads back the final count. The totals above exclude these two direct
+calls. The test checks the individual charges, panic words, dispatch
+selectors and complete journals against the public inputs. A failed
+write and an underflow have the same gas cost and step count, so totals
+alone would miss a change of branch. It also changes fields on the
+actual reports, including the policy target, the attempted and committed
+event keys, the storage writes and the getter slot. Each change must
+fail for the expected reason.
+
 The successful policy permits a debit only when the amount fits the
 balance. At 130,870 through 131,869 gas a fitting debit reaches the
 event, fails and rolls back the write. At 131,870 the event and debit
@@ -235,6 +279,20 @@ The joint proof does not attach either one to the Boolean theorem. A
 lower budget can stop the parent before a child enters. Such calls in a
 nonempty registry are outside this paired profile. The original empty
 registry class claim is unchanged.
+
+To compare longer sequences with the Rust testing runner, run the
+[history test](../../tools/test_metered_policy_histories.py). It uses
+both policy images and a real getter after every decrease. The generated
+cases avoid the fixed boundary budgets. The default seed is `165319`.
+Pass `--seed` to repeat a different set. The result counts each branch
+and hashes the parent call summaries. This command exercises the Rust runner
+independently of the Lean proofs.
+
+```sh
+python3 -IB tools/test_metered_policy_histories.py \
+  --oracle "$PWD/rs/target/release/hc-oracle" \
+  --runner "$PWD/build/runners/release/o2-run" --scarb "$(command -v scarb)"
+```
 
 ### Exercise late counter failures
 
@@ -713,11 +771,28 @@ one word `Input too long for arguments` read at the panic pointer.
 [The placement proof](../../checker/HairyCairoChecker/SierraCasm/MeteredPayload.lean)
 uses the checked CASM append. It does not infer ownership or freshness.
 
-The [controls](../../tools/MeteredOutcomeControls.lean) construct four
-`Automatic.machineRun` witnesses on the original code. They use two
-allocation addresses and both branches, taking 13 or 20 steps before
-the final return. A short trace, altered System result or wrong panic
-word fails. The test also changes a dead branch, costs and types.
+For a finite replay image, call
+[`MeteredWrapper.checkImage`](../../checker/HairyCairoChecker/SierraCasm/MeteredImage.lean).
+Supply the Sierra, CASM, certificate and gas metadata, the image including
+cell zero, the number of steps before the last return, and an `Input`.
+The input names the initial range check and System pointers, gas **after**
+precharge, both span endpoints and the calldata words. The checker derives
+the caller typing, exact non-wrapping input span, execution and ordered
+output frame. It checks every supplied calldata word against the image,
+including zero words. A panic must read its nonzero payload in the array,
+since the replay memory outside that array is zero. An empty span requires
+no payload access. `Complete.unique` gives equality of the decoded public
+results across allocations and step counts. It leaves raw allocation
+identity, freshness, segmented memory and progress on an arbitrary new
+input open. The result is scoped to this wrapper and the supplied trace.
+
+The [controls](../../tools/MeteredOutcomeControls.lean) use two allocation
+addresses and both branches of the original code, taking 13 or 20 steps
+before RET. They also accept zero calldata words actually present in
+the array and ignore the cell after an empty span. They refuse truncated
+memory, a short trace, changed System inputs or results, a changed panic
+tag or payload, inconsistent calldata, reversed spans and excessive gas.
+The test also changes a dead branch, costs and types.
 
 For the counter getter, [`MeteredRead.read_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredRead.lean)
 gives a different result. With empty calldata and at least 4,480 gas
@@ -794,3 +869,72 @@ view are external inputs. The request contains no owner field.
 No general CASM termination, allocator ownership, other branch,
 source equivalence or deployment follows. The separate segmented VM
 getter proof checks its own execution and storage model.
+
+### Checking AddMod and MulMod on concrete calls
+
+`make test-contract-class` exercises the Cairo 2.22.0 circuit class pinned
+in [the fixture manifest](class-binding-fixtures.json). The test checks
+the original and compiled fixture digests, recompiles the class, and
+compares bytecode, segment lengths, entry points, compiler version, prime
+and hints. The Rust host supplies a relocated memory image. An absent
+cell and a written zero stay distinct for public cells, CPU reads and
+modular rows. In 18 single-call controls the test removes one written
+zero at a time. Two fail on a missing public cell, three on a builtin
+segment and thirteen on a missing instruction operand. The total memory
+has identical values in every case.
+
+A separate replay through `Concrete.observe` used the recorded images for
+30 jobs. Both the single call and the two-call chain passed. The checker
+refused the 18 deletions above, six other changes to the single call and
+four changes to the chain, each with the expected reason.
+
+| Witness | Contract steps | AddMod rows | MulMod rows | Distinct referenced cells checked for absence, AddMod / MulMod |
+| --- | ---: | ---: | ---: | ---: |
+| One call | 104 | 14 | 3 | 204 / 58 |
+| Two calls in the same memory | 208 | 28 | 6 | 366 / 107 |
+
+The counts in the last column include headers, offsets and limbs.
+References may overlap. For each address, the test removes that cell
+and requires refusal. It also changes each output, truncates batches,
+and checks every aligned interior split with both an exact partition
+and an overlap. Each call starts with 100,000,000 units of program gas
+and returns 99,974,426, no output words and no system calls. The two
+calls share the memory of a [test caller](../../bench/host/runner/src/chain.rs).
+Its 17 range-check words are the length of the contract segment and the
+eight instance counts for each call. Each is independently changed.
+
+The evidence has three different scopes.
+
+* [`Modular.checkCalls_sound`](../../checker/HairyCairoChecker/Starknet/Modular.lean)
+  derives service of every call interval from the whole segment. It assumes
+  a bounded sparse heap, agreement at each present address and field memory.
+  The mask from the supplied image establishes the sparse heap. The check
+  enforces the segment extent, seven-cell alignment, remaining count and
+  equations of every batch, including batches crossing a proposed split.
+* [`chain` and `inChain`](../../checker/HairyCairoChecker/Starknet/OsWitness.lean)
+  check the range and builtin conditions on the supplied visits and return
+  a witness for the selected call. The [driver](../../tools/check_contract_class.lean)
+  reads both sets of pointer positions from the function signatures. It
+  requires the individual and chained executions to agree on result,
+  requests and steps.
+* [`Concrete.observe`](../../checker/HairyCairoChecker/Starknet/Concrete.lean)
+  checks a complete compilation certificate, prices, entry, admission,
+  placement, host replies and a metered run. It requires every public
+  cell and replays the CPU directly on the sparse image.
+  `Checked.firstReturn` proves that every memory extending that image
+  agrees on the public cells, step count and final PC, AP and FP.
+  The PC bound covers this path through the loaded bytecode and its
+  extra return instruction. A separate sparse read must decode the System
+  records, referenced spans and return data and match the platform result.
+  `read_extension` proves that adding cells preserves that result and trace,
+  including all gas values. The builtin checks, price table and other platform
+  rules still apply to the selected total memory.
+  The Sierra corollary still requires a separate `Certified` proof.
+
+The input hashes, comparison with the reference compiler and association
+of the files with this run are external checks. Changing the compiler,
+fixture, execution model, host or driver requires a new run. The
+ordinary whole-class control-flow gate still refuses this circuit.
+These results establish neither termination for other calls nor the
+authenticity of an OS archive or satisfaction of deployed AIR constraints.
+See [the OS premises](02-trust-base.md) for that remaining boundary.

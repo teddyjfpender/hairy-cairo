@@ -75,7 +75,7 @@ def inCasm (ps : List Point) : List (Felt × Nat) := ps.map fun x => (x.1, x.2.2
 private def refuse {α : Type} (why : String) : Except String α := .error s!"HOST-CLASS: {why}"
 
 /-- A property of every kind of segment, or the first kind without it. -/
-private def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLift (P K))) :
+def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLift (P K))) :
     Except String (PLift (∀ K, P K)) := do
   let ⟨a⟩ ← one .pedersen
   let ⟨b⟩ ← one .poseidon
@@ -87,7 +87,7 @@ private def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLi
   return ⟨fun | .pedersen => a | .poseidon => b | .bitwise => c | .ecOp => d | .rc96 => e | .addMod => f | .mulMod => g⟩
 
 /-- An entry point that takes the pointer and returns it, or has none. -/
-private def carriedAt (p : Sierra) (plan : Array (Option Place)) (K : Trust.Kind) (f : SFunc) (n : Nat) :
+def carriedAt (p : Sierra) (plan : Array (Option Place)) (K : Trust.Kind) (f : SFunc) (n : Nat) :
     Except String (PLift (Carried p plan K f n)) :=
   match at_ : (plan[f.entry]?).join with
   | some ⟨none, out⟩ => .ok ⟨⟨out, .inl at_⟩⟩
@@ -111,6 +111,32 @@ abbrev Used (p : Sierra) (md : Meta) := {u : List Trust.Kind // ∀ K, employs p
 /-- Look through the program once. -/
 def used (p : Sierra) (md : Meta) : Used p md :=
   ⟨Trust.Kind.all.filter (employs p md), fun K h => List.mem_filter.mpr ⟨K.mem_all, h⟩⟩
+
+/-- Pointer plans checked for System and every builtin segment the program employs. -/
+structure PointerChecks (p : Sierra) (md : Meta) where
+  /-- System placement at reachable statements. -/
+  plan : Array (Option Place)
+  /-- Placement of each builtin pointer. -/
+  plans : Plans
+  /-- System moves only as the plan states. -/
+  thread : threadOk p md (port p md) plan = true
+  /-- The same holds for each employed builtin. -/
+  segments : ∀ K, employs p md K = true → threadOk p md (portOf p md K) (plans K) = true
+
+/-- Construct and validate the plans once per group of entry points. -/
+def pointerChecks (p : Sierra) (md : Meta) (kinds : Used p md) (funs : List SFunc) :
+    Except String (PointerChecks p md) := do
+  let plan := follow p md "System" (port p md) funs
+  let ⟨thread⟩ ← threaded p md "System" (port p md) plan
+  -- One array for each kind, so that no plan is computed twice.
+  let guesses := Trust.Kind.all.map fun K =>
+    (K, if K ∈ kinds.val then follow p md K.typeName (portOf p md K) funs else #[])
+  let plans : Plans := fun K => (guesses.lookup K).getD #[]
+  let ⟨segments⟩ ← everyKind (P := fun K => K ∈ kinds.val → threadOk p md (portOf p md K) (plans K) = true)
+    fun K => if there : K ∈ kinds.val then
+      (threaded p md K.typeName (portOf p md K) (plans K)).map fun ⟨h⟩ => ⟨fun _ => h⟩
+      else .ok ⟨fun h => absurd h there⟩
+  return ⟨plan, plans, thread, fun K h => segments K (kinds.property K h)⟩
 
 private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
     (tab : Safe.Table) (ok : Safe.Consistent (given (Tabled p A.md) (strictMeaning p A.md)) tab) (k e : Nat) :
@@ -210,20 +236,11 @@ def certifyEntries {p : Sierra} {table : Gas.Costs} {A : Artifact} (whole : Whol
     unless (rows.map (·.1)).Nodup do refuse "two entry points with one selector"
   let funs := (external ++ constructor).filterMap fun x => p.funcs[x.2.1]?
   let ⟨tab, ok⟩ ← typeProgram p md funs
-  let plan := follow p md "System" (port p md) funs
-  let ⟨thread⟩ ← threaded p md "System" (port p md) plan
-  -- One array for each kind, so that no plan is computed twice.
-  let guesses := Trust.Kind.all.map fun K =>
-    (K, if K ∈ kinds.val then follow p md K.typeName (portOf p md K) funs else #[])
-  let plans : Plans := fun K => (guesses.lookup K).getD #[]
-  let ⟨segments⟩ ← everyKind (P := fun K => K ∈ kinds.val → threadOk p md (portOf p md K) (plans K) = true)
-    fun K => if there : K ∈ kinds.val then
-      (threaded p md K.typeName (portOf p md K) (plans K)).map fun ⟨h⟩ => ⟨fun _ => h⟩
-      else .ok ⟨fun h => absurd h there⟩
+  let ⟨plan, plans, thread, segments⟩ ← pointerChecks p md kinds funs
   let ⟨calls⟩ ← doors p A kinds plan plans tab ok external
   let ⟨make⟩ ← doors p A kinds plan plans tab ok constructor
   return ⟨⟨whole.enclosed, whole.priced, whole.modelled, whole.definite, whole.small, plan, plans, thread,
-    fun K h => segments K (kinds.property K h), calls, make⟩⟩
+    segments, calls, make⟩⟩
 
 /-- **Check one contract class.** -/
 def certify (p : Sierra) (c : Casm) (cert : Cert) (table : Gas.Costs) (external constructor : List Point) :

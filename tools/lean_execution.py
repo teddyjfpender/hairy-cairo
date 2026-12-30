@@ -8,8 +8,10 @@ The output is an untrusted witness for hc-check, never an acceptance receipt.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from graphlib import TopologicalSorter
 from hashlib import sha256
 import json
 import os
@@ -57,7 +59,36 @@ def sources(root, roots=ROOTS):
     return graph, sha256("".join(entries).encode()).hexdigest()
 
 
-def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=240):
+def build_jobs():
+    """Respect the outer build limit when each Lean process imports the VM."""
+    jobs = int(os.environ.get("HC_CHECK_JOBS") or 3)
+    require(jobs > 0, "HC_CHECK_JOBS must be positive")
+    return min(jobs, 3)
+
+
+def build_graph(graph, compile_one, jobs):
+    """Compile each node once. Keep blocked and unstarted jobs outside the executor."""
+    if jobs <= 0:
+        raise ValueError("HC_CHECK_JOBS must be positive")
+    if any(dep not in graph for deps in graph.values() for dep in deps):
+        raise ValueError("missing Lean dependency")
+    order = TopologicalSorter(graph)
+    order.prepare()
+    ready = deque()
+    active = {}
+    width = min(jobs, 3)
+    with ThreadPoolExecutor(max_workers=width) as pool:
+        while order.is_active():
+            ready.extend(order.get_ready())
+            while ready and len(active) < width:
+                module = ready.popleft()
+                active[pool.submit(compile_one, module)] = module
+            for finished in wait(active, return_when=FIRST_COMPLETED).done:
+                finished.result()
+                order.done(active.pop(finished))
+
+
+def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=900):
     """Compile the pinned closure of `roots` into `work`. Return the Lean executable and its environment."""
     graph, identity = sources(root, roots)
     require(identity == expected, f"unexpected cairo-vm-lean source set: {identity}")
@@ -80,21 +111,15 @@ def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=240):
                ELAN_TOOLCHAIN=(root / "lean-toolchain").read_text().strip())
     lean = subprocess.check_output(["elan", "which", "lean"], env=env, cwd=root, text=True).strip()
 
-    def build(src, deps):
-        for dep in deps:
-            pending[dep].result()
+    def build(module):
+        src = graph[module][0]
         obj = work / src.with_suffix(".olean")
         obj.parent.mkdir(parents=True, exist_ok=True)
         output = subprocess.run([lean, "-o", obj, src], cwd=root, env=env, timeout=timeout,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         require(output.returncode == 0, f"{src} failed to build: {output.stdout[:1500]}")
 
-    pending = {}
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for module, (src, deps) in graph.items():
-            pending[module] = pool.submit(build, src, deps)
-        for future in pending.values():
-            future.result()
+    build_graph({name: deps for name, (_, deps) in graph.items()}, build, build_jobs())
     require(sources(root, roots)[1] == identity, "cairo-vm-lean sources changed during build")
     return lean, env
 
