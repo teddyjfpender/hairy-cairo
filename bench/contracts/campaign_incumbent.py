@@ -1,11 +1,11 @@
 """Reproduce the selected-class comparison from the standalone CLOB Git history."""
 
+import argparse
 import hashlib
 import io
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -15,7 +15,7 @@ NEW = "d1e33f9aa626b30017e31fb0e4053d15014c24d6"
 CASES = ["book", "trade", "levels", "fifo", "rollback", "mixed"]
 
 
-def replay(repo, work):
+def replay(repo, work, fifo_revert=False):
     def blob(commit, name):
         return subprocess.check_output(
             ["git", "-C", repo, "show", f"{commit}:bench/{name}"]
@@ -31,16 +31,39 @@ def replay(repo, work):
         path = work / f"{rev}.json"
         path.write_bytes(raw)
         cmd.append(path)
-    for case in CASES:
+    for case in ["fifo"] if fifo_revert else CASES:
         name = f"scenarios/{case}.json"
         raw = blob(NEW, name)
         if raw != blob(OLD, name):
             raise ValueError(f"scenario changed at {name}")
+        if fifo_revert:
+            scenario = json.loads(raw)
+            scenario["calls"] = scenario["calls"][:82]
+            call = scenario["calls"][-1]
+            if call["name"] != "claim":
+                raise ValueError("unexpected FIFO call order")
+            call.update(
+                gas=1984243,
+                status="panic",
+                expect=[str(int.from_bytes(b"Out of gas", "big"))],
+            )
+            raw = json.dumps(scenario).encode()
         path = work / f"{case}.json"
         path.write_bytes(raw)
         cmd.extend(["--scenario", path])
     run = subprocess.run([*cmd, "--storage-model"], stdout=subprocess.PIPE, check=False)
     report = json.loads(run.stdout)
+    if fifo_revert:
+        failures = report["behavior_failures"]
+        if (
+            run.returncode != 1
+            or len(failures) != 1
+            or failures[0]["call"] != 81
+            or str(int.from_bytes(b"Syscall out of gas", "big"))
+            not in failures[0]["reason"]
+        ):
+            raise ValueError("expected the changed panic payload on FIFO claim")
+        return report
     if (
         run.returncode != 1
         or report["passed"]
@@ -55,5 +78,13 @@ def replay(repo, work):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repo", type=Path)
+    parser.add_argument(
+        "--fifo-revert",
+        action="store_true",
+        help="reproduce the tight-budget claim panic",
+    )
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps(replay(Path(sys.argv[1]), Path(tmp)), indent=2))
+        print(json.dumps(replay(args.repo, Path(tmp), args.fifo_revert), indent=2))

@@ -147,3 +147,82 @@ The script verifies the archived class digests and scenario bytes. It expects
 the gas check to fail and the behavior check to pass. The snapshot keeps
 per-entry counts and distinct gas increases. Use `hc campaign compare` with
 `--report` for individual call locations.
+
+## What changes at tight gas budgets
+
+[Boundary history](campaign-boundaries.json) records a separate comparison
+for each class pair at Hairy-Cairo revision `271223fa`. Some comparisons
+reuse the same scenarios and contracts. Totals count executions across
+pairs. They are not counts of unique transactions or independent samples.
+
+* `book` compares the original CLOB with the isolated bitmap and projection
+  rewrite. `clob` compares the two selected standalone classes above.
+* `map`, `ekubo` and `informed` exercise Ekubo Core with different edits.
+  The remaining pairs cover reserve storage, lending, packing, dispatch,
+  fixed-point arithmetic, division, loops, hashing, the three LSSVM curves
+  and two Stark Loot classes. XYK is an unchanged-class control.
+* `book`, `clob`, `map` and `reserve` allow removal of duplicate successful
+  reads within a read window. Every panic requires exact ordered effects.
+  The [CLOB](campaign-proofs/book.lean) and [Ekubo](campaign-proofs/map.lean)
+  Lean files apply only to the indicated storage-only pairs and their
+  original workloads. The probes are independent execution evidence.
+
+Across 24 comparisons and 3,285 ordinary calls, every pair matched the
+configured behavior policy. The standalone CLOB comparison had the 63 gas
+regressions documented above. The optional gate passed on XYK and the
+three high-limb division cases. It withheld the other 20 pairs.
+
+| Isolated outcome | Count |
+| --- | ---: |
+| Matching behavior and no gas increase | 1,819 |
+| Newly successful | 148 |
+| Lost success | 0 |
+| Changed panic data or ordered effects | 61 |
+| Same panic and effects, higher charge | 25 |
+| Total | 2,053 |
+
+The CLOB storage-only rewrite had 14 changed panics and three dearer panics
+among 549 probes. The two standalone winners differed on seven of 565
+probes, all at FIFO call 81 (zero-based). At 1,984,243 gas both reverted.
+The previous winner returned `Out of gas` after 10,000 gas without syscalls.
+The newer winner returned `Syscall out of gas` after 217,838 gas, two
+execution-info queries and six storage reads. Both rolled back. A caller
+that handles panic data can distinguish them. Reproduce the difference
+with the first 82 FIFO calls and a fixed gas limit on the final claim.
+
+```sh
+python3 bench/contracts/campaign_incumbent.py ../cairo-clob --fifo-revert
+```
+
+All 11 current kernel audits reproduced their saved receipts. The checks
+cover extracted arithmetic under the recorded assumptions and the subsequent
+Sierra step. A sufficient-gas assumption still matters. Newly successful calls
+can commit where the original reverted, even for a sound arithmetic rewrite.
+These samples do not prove preservation across every gas budget.
+
+For each pair use the original ordered training and validation scenarios
+in one comparison. For example, after running the kernel benchmark above,
+the following commands compare the five-lane kernel. Use a fresh report
+directory. A completed report can record a failed comparison.
+
+```sh
+mkdir "$OUT/reports"
+run="$OUT/kernels/lanes43"
+inputs="$OUT/kernels/fixtures"
+before=$(jq -r .baseline.sha "$run/result.json")
+after=$(jq -r .choices.fastest "$run/result.json")
+hc campaign compare "$run/objects/$before" \
+  "$run/frontier/$after/class.contract_class.json" \
+  --scenario "$inputs/lanes43-train.json" --scenario "$inputs/lanes43-check.json" \
+  --gas-boundaries --report "$OUT/reports/lanes43.json" || test "$?" = 1
+test -s "$OUT/reports/lanes43.json"
+python3 bench/contracts/campaign_boundaries.py "$(git rev-parse HEAD)" \
+  "$OUT/boundaries.json" "$OUT"/reports/*.json
+```
+
+Use the measured implementation commit when collecting historical results.
+The collector keeps one location per kind of difference and rejects
+duplicate revisions. Keep the original reports to inspect every location.
+For storage-only campaigns select `.experimental_choices.fastest` and add
+`--storage-model`. See the [guide](../../docs/guide/campaign.md#probe-tight-gas-budgets)
+for probe selection, exclusion rules and limits.

@@ -30,6 +30,43 @@ class RecordedCampaigns(unittest.TestCase):
                 receipt["candidate"], self.data["proofs"][case]["audit"]["rebuilt"]
             )
 
+    def test_isolated_budget_snapshots(self):
+        root = Path(__file__).parent
+        history = json.loads((root / "campaign-boundaries.json").read_bytes())
+        self.assertTrue(history)
+        for revision, reports in history.items():
+            self.assertRegex(revision, "^[0-9a-f]{40}$")
+            for name, row in reports.items():
+                with self.subTest(revision=revision, name=name):
+                    probes = row["boundaries"]
+                    self.assertGreater(probes["probes"], 0)
+                    self.assertEqual(probes["probes"], sum(probes["counts"].values()))
+                    self.assertEqual(
+                        set(row["examples"]), set(probes["counts"]) - {"matched"}
+                    )
+                    self.assertEqual(probes["passed"], not row["examples"])
+                    self.assertEqual(
+                        row["passed"],
+                        probes["passed"]
+                        and row["effects_and_results_match"]
+                        and row["non_regressing"],
+                    )
+                    for site in row["examples"].values():
+                        self.assertIn(site["scenario"], range(len(row["inputs"])))
+                        self.assertGreaterEqual(
+                            site["budget"], max(site["before"], site["after"])
+                        )
+        # These two campaigns share their class identities with the saved
+        # directional proof inputs. Link evidence only for the measured revision.
+        for name in ("book", "map"):
+            receipt = json.loads(
+                (root / "campaign-proofs" / f"{name}.json").read_bytes()
+            )
+            row = history["271223fa5ebccfd95d465ac79a3c3e5ad7c15183"][name]
+            self.assertEqual(row["incumbent"]["sha256"], receipt["original"])
+            self.assertEqual(row["candidate"]["sha256"], receipt["candidate"])
+            self.assertEqual(row["totals"]["reads_removed"], receipt["removed"])
+
     def test_revision_snapshots(self):
         records = json.loads(
             Path(__file__).with_name("campaign-history.json").read_bytes()

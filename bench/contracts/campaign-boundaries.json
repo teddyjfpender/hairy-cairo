@@ -1,0 +1,1235 @@
+{
+  "271223fa5ebccfd95d465ac79a3c3e5ad7c15183": {
+    "Exponential": {
+      "inputs": [
+        "a12957241456ce7f5eabc81468f42caecd1a9d840b26637e98b3e52cc098375a",
+        "8955dd89fc26bd48c02fea7bb83abb9889485375a45212826aeee66b997b3cb5"
+      ],
+      "incumbent": {
+        "sha256": "d0fe15d40e6081ae9f8edafa97fb35be835b790fc95ade5e302c68027a867ec2",
+        "words": 5249,
+        "bytes": 90457,
+        "felts": 1922
+      },
+      "candidate": {
+        "sha256": "7a96bd763a2a57d3e73f2a0f920dc381ae0d4744dd27a6edea81b764f0fa0e29",
+        "words": 4944,
+        "bytes": 94974,
+        "felts": 2100
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 12,
+        "before": 1083880,
+        "after": 1011480,
+        "cheaper": 4,
+        "tied": 8,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 36,
+        "counts": {
+          "matched": 20,
+          "dearer_panic": 16
+        },
+        "passed": false
+      },
+      "examples": {
+        "dearer_panic": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "get_buy_info",
+          "budget": 213585,
+          "before": 10000,
+          "after": 209190
+        }
+      }
+    },
+    "Linear": {
+      "inputs": [
+        "a12957241456ce7f5eabc81468f42caecd1a9d840b26637e98b3e52cc098375a",
+        "8955dd89fc26bd48c02fea7bb83abb9889485375a45212826aeee66b997b3cb5"
+      ],
+      "incumbent": {
+        "sha256": "993a85ce119e948ee674d3a2fac5532ac4a50b663303ef9ea706f5db654a2605",
+        "words": 3350,
+        "bytes": 61065,
+        "felts": 1335
+      },
+      "candidate": {
+        "sha256": "8eae59352219713467342b2f136be9cb78ee2c3664a8c83c9c6dc81f3e8156e8",
+        "words": 3527,
+        "bytes": 67542,
+        "felts": 1472
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 12,
+        "before": 1666380,
+        "after": 1264080,
+        "cheaper": 12,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 36,
+        "counts": {
+          "matched": 20,
+          "gained_success": 16
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "get_buy_info",
+          "budget": 131480,
+          "before": 10000,
+          "after": 124880
+        }
+      }
+    },
+    "Xyk": {
+      "inputs": [
+        "a12957241456ce7f5eabc81468f42caecd1a9d840b26637e98b3e52cc098375a",
+        "8955dd89fc26bd48c02fea7bb83abb9889485375a45212826aeee66b997b3cb5"
+      ],
+      "incumbent": {
+        "sha256": "15cadce10335ffe62474d8fbabc406f50632a71fc910c1bde937bfb487633ac0",
+        "words": 2834,
+        "bytes": 50279,
+        "felts": 1094
+      },
+      "candidate": {
+        "sha256": "7b2c8100bdcf6f0b42c537b60280b9ddd5159c57fa492beeddcc4f125840bf4e",
+        "words": 2834,
+        "bytes": 50227,
+        "felts": 1094
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 12,
+        "before": 1274680,
+        "after": 1274680,
+        "cheaper": 0,
+        "tied": 12,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": true,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 20,
+        "counts": {
+          "matched": 20
+        },
+        "passed": true
+      },
+      "examples": {}
+    },
+    "book": {
+      "inputs": [
+        "5d55298571176656c36b31a494b86c695b50a1663d836bb7e0f7bdd08080e1ab",
+        "0832d7844cdb14a4a0ea1bc0500b615e299ca348c3c11e4cb6b527b448bfc61c",
+        "72dbd13a20a19f85c1e71bf7598fabb8b76216269040748f0948eb1ee95acfda",
+        "7babdcdec3ed3d6c96a794f7d43fa0e5bfe0fa189b1205f822afede1bb1dfe75",
+        "0714168292dc5c29038cf143013a0640b17c2b6763381bb6e09773c23a4c5d0d",
+        "3614dc762d08fd70dbfb2a6ad885dc661159090a46da4b02d5d6682c96a91e1f"
+      ],
+      "incumbent": {
+        "sha256": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "candidate": {
+        "sha256": "c6537b4692584aa28eae0bf40e89e105db399d43c50a5b25105fb4af142d6341",
+        "words": 66227,
+        "bytes": 1504154,
+        "felts": 26428
+      },
+      "policy": "read-window",
+      "totals": {
+        "calls": 1473,
+        "before": 2186092580,
+        "after": 2153935871,
+        "cheaper": 707,
+        "tied": 766,
+        "dearer": 0,
+        "reads_removed": 752
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 549,
+        "counts": {
+          "matched": 532,
+          "dearer_panic": 3,
+          "changed_panic": 14
+        },
+        "passed": false
+      },
+      "examples": {
+        "dearer_panic": {
+          "scenario": 1,
+          "call": 10,
+          "entry": "make",
+          "budget": 2508125,
+          "before": 2498822,
+          "after": 2501294
+        },
+        "changed_panic": {
+          "scenario": 1,
+          "call": 10,
+          "entry": "make",
+          "budget": 2693610,
+          "before": 2660112,
+          "after": 2658704
+        }
+      }
+    },
+    "cache": {
+      "inputs": [
+        "e0dc5ad90a95fb7263e17998936e0ddbe45bbbb82dd961144bef66e7e641ad94",
+        "cfe2e471fff3d598c3992f5eab930dc8401a4bd2254dfae762433f9ee9fccfb0"
+      ],
+      "incumbent": {
+        "sha256": "ac08d203a29a6ce9eecf8714a1a164c8c11e345de85e8612c872e0f0fb82c65b",
+        "words": 32559,
+        "bytes": 577809,
+        "felts": 11100
+      },
+      "candidate": {
+        "sha256": "0bbf782024b5ad20a5db473de905adeb1a070300b5e3f78f19461eb93e9c6371",
+        "words": 33393,
+        "bytes": 597812,
+        "felts": 11434
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 25,
+        "before": 10333250,
+        "after": 10145950,
+        "cheaper": 15,
+        "tied": 10,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 46,
+        "counts": {
+          "matched": 37,
+          "gained_success": 8,
+          "changed_panic": 1
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 1,
+          "entry": "add_to_cache",
+          "budget": 1936942,
+          "before": 1776082,
+          "after": 1918362
+        },
+        "changed_panic": {
+          "scenario": 1,
+          "call": 1,
+          "entry": "add_to_cache",
+          "budget": 1919021,
+          "before": 1776182,
+          "after": 1918022
+        }
+      }
+    },
+    "clob": {
+      "inputs": [
+        "5d55298571176656c36b31a494b86c695b50a1663d836bb7e0f7bdd08080e1ab",
+        "0832d7844cdb14a4a0ea1bc0500b615e299ca348c3c11e4cb6b527b448bfc61c",
+        "7babdcdec3ed3d6c96a794f7d43fa0e5bfe0fa189b1205f822afede1bb1dfe75",
+        "0714168292dc5c29038cf143013a0640b17c2b6763381bb6e09773c23a4c5d0d",
+        "72dbd13a20a19f85c1e71bf7598fabb8b76216269040748f0948eb1ee95acfda",
+        "3614dc762d08fd70dbfb2a6ad885dc661159090a46da4b02d5d6682c96a91e1f"
+      ],
+      "incumbent": {
+        "sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8",
+        "words": 76276,
+        "bytes": 1817718,
+        "felts": 32064
+      },
+      "candidate": {
+        "sha256": "5bbf904a7a387bdd7bf71b111477fa08eea68957c4be2d5d87631d5133adca96",
+        "words": 76556,
+        "bytes": 1825314,
+        "felts": 32194
+      },
+      "policy": "read-window",
+      "totals": {
+        "calls": 1473,
+        "before": 1529445276,
+        "after": 1512099729,
+        "cheaper": 706,
+        "tied": 704,
+        "dearer": 63,
+        "reads_removed": 752
+      },
+      "effects_and_results_match": true,
+      "non_regressing": false,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 565,
+        "counts": {
+          "matched": 558,
+          "changed_panic": 7
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 3,
+          "call": 81,
+          "entry": "claim",
+          "budget": 1984243,
+          "before": 10000,
+          "after": 217838
+        }
+      }
+    },
+    "dispatch": {
+      "inputs": [
+        "407604b3d9da077313b80cfb7dd2d7fdd3505b2e56a87b4b168c2bf04a7ee512",
+        "5d535af566db6eca300f14afd31cb9d75a7fe3b5b5524fb691ec353d2d004b34"
+      ],
+      "incumbent": {
+        "sha256": "89b2b1485ace8a2f2e1ceb07d40611c3e547c6d88ac38615f44051fd446e75b1",
+        "words": 602,
+        "bytes": 12170,
+        "felts": 337
+      },
+      "candidate": {
+        "sha256": "27c2fc38559fe52a0e2d3e57b2b23bb93b90cd5232660c465baf064847b9fb3b",
+        "words": 707,
+        "bytes": 13956,
+        "felts": 411
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 7,
+        "before": 393344,
+        "after": 197904,
+        "cheaper": 7,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 6,
+          "gained_success": 12
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 28272,
+          "before": 22996,
+          "after": 28272
+        }
+      }
+    },
+    "ekubo": {
+      "inputs": [
+        "c2295e0a8b59b538db98fbbe1f27e143c4aa05ad7b02df55423650e7680544f8",
+        "89efca4ded94b39ae6453e5c5f055981fc816c4576e10645578380b3b2e0ba5f"
+      ],
+      "incumbent": {
+        "sha256": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "words": 45740,
+        "bytes": 1060974,
+        "felts": 19871
+      },
+      "candidate": {
+        "sha256": "937915bb822ac54504cca2db473c3325aa47e0513904b107443dc28b6904ec6d",
+        "words": 46226,
+        "bytes": 1069640,
+        "felts": 20018
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 58,
+        "before": 28687735,
+        "after": 28638342,
+        "cheaper": 7,
+        "tied": 51,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 171,
+        "counts": {
+          "matched": 163,
+          "changed_panic": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 6,
+          "entry": "update_position",
+          "budget": 2443711,
+          "before": 2441272,
+          "after": 2443012
+        }
+      }
+    },
+    "fold": {
+      "inputs": [
+        "6de1aed1963ec51733de4bba7be56d4b852651d7e6ca9eadceabe7b9f3905667",
+        "437102b6100d2c1ce0fd3a0e60c7386c1a9c85a0a955ebaeb812eefdeece66df"
+      ],
+      "incumbent": {
+        "sha256": "8d761d11f238273c243d7ae66da13a4380ee67056e0336228667a20a4286d780",
+        "words": 246,
+        "bytes": 7281,
+        "felts": 211
+      },
+      "candidate": {
+        "sha256": "90a6337e258d23e78cceef8a601a476db91c245771f50279508b7949d857f690",
+        "words": 571,
+        "bytes": 19354,
+        "felts": 580
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 2,
+        "before": 758260,
+        "after": 169660,
+        "cheaper": 2,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 4,
+          "dearer_panic": 6,
+          "gained_success": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "dearer_panic": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 64279,
+          "before": 63430,
+          "after": 64080
+        },
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 211430,
+          "before": 211390,
+          "after": 64280
+        }
+      }
+    },
+    "hashes": {
+      "inputs": [
+        "7125e235387777ae248efefb515d5fbd277c5e89c8f49c4ec17df2e15c8c8ccb",
+        "f8eaf85f482fff96eac63547b79becca36967aad00b61b9ded65d2a516d89888"
+      ],
+      "incumbent": {
+        "sha256": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "candidate": {
+        "sha256": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "words": 5904,
+        "bytes": 117153,
+        "felts": 2428
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 5,
+        "before": 18342115,
+        "after": 6115630,
+        "cheaper": 5,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 4,
+          "changed_panic": 6,
+          "gained_success": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "padded",
+          "budget": 584199,
+          "before": 577110,
+          "after": 583330
+        },
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "padded",
+          "budget": 1163266,
+          "before": 1156860,
+          "after": 584200
+        }
+      }
+    },
+    "informed": {
+      "inputs": [
+        "c2295e0a8b59b538db98fbbe1f27e143c4aa05ad7b02df55423650e7680544f8",
+        "89efca4ded94b39ae6453e5c5f055981fc816c4576e10645578380b3b2e0ba5f"
+      ],
+      "incumbent": {
+        "sha256": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "words": 45740,
+        "bytes": 1060974,
+        "felts": 19871
+      },
+      "candidate": {
+        "sha256": "a40919564ce6793079c5908e809c55697121e92288d9a362db7480528a8502e1",
+        "words": 46511,
+        "bytes": 1079342,
+        "felts": 20172
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 58,
+        "before": 28687735,
+        "after": 27562052,
+        "cheaper": 2,
+        "tied": 56,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 163,
+        "counts": {
+          "matched": 156,
+          "changed_panic": 7
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 7,
+          "entry": "swap",
+          "budget": 2366802,
+          "before": 1353937,
+          "after": 2123952
+        }
+      }
+    },
+    "intermediate": {
+      "inputs": [
+        "89349ba892253bebb54564c126449a75a1ffc076f76b8d4fc0f94c287be90461",
+        "1d668c4692d689f7f56c6484e06b17bb543843afb3a0d8a4c630858d22605b44"
+      ],
+      "incumbent": {
+        "sha256": "83fddac20979d341752350ae4ceea99492b75143fee75247810c0917429ed4d6",
+        "words": 589,
+        "bytes": 10569,
+        "felts": 307
+      },
+      "candidate": {
+        "sha256": "b422939e8c95189cc36fe0abda2028aae49b152e196172dd7f6a90b32e069369",
+        "words": 841,
+        "bytes": 17220,
+        "felts": 466
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 5,
+        "before": 123900,
+        "after": 83670,
+        "cheaper": 5,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 14,
+          "gained_success": 4
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "quote",
+          "budget": 20915,
+          "before": 10000,
+          "after": 17050
+        }
+      }
+    },
+    "lanes31": {
+      "inputs": [
+        "c405c03437e285477e761edf5ed5ca8080271953c36c2267ca68f97a6697f4a8",
+        "2842e6c4f7f94515aa09c1bdcf9a3be2c31e0f5b5ea1521e8da40723adac7ed4"
+      ],
+      "incumbent": {
+        "sha256": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+        "words": 631,
+        "bytes": 11105,
+        "felts": 318
+      },
+      "candidate": {
+        "sha256": "f1fcf2d36c58a7abc04812256cb1dfa058f4526f5806e6c7cd6659e57add0795",
+        "words": 967,
+        "bytes": 18261,
+        "felts": 584
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 7,
+        "before": 844680,
+        "after": 309988,
+        "cheaper": 7,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 6,
+          "gained_success": 12
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 44284,
+          "before": 41340,
+          "after": 44284
+        }
+      }
+    },
+    "lanes43": {
+      "inputs": [
+        "1ad7c00b038251e92842a5f7e96c47c7497afd094a2b114cb5e232d7cd4b99a5",
+        "e8d9968f482f4511cd3eb7043bb2891f4d9dcecc2291a7f88582e1abafbf9b48"
+      ],
+      "incumbent": {
+        "sha256": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+        "words": 606,
+        "bytes": 12100,
+        "felts": 333
+      },
+      "candidate": {
+        "sha256": "e040b575a24cc3a2712dda94dfcd511f796657fb8b50df3b41fe2207dfea1aa6",
+        "words": 772,
+        "bytes": 14989,
+        "felts": 453
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 7,
+        "before": 491780,
+        "after": 225925,
+        "cheaper": 7,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 6,
+          "gained_success": 12
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 32275,
+          "before": 23366,
+          "after": 32275
+        }
+      }
+    },
+    "lanes62": {
+      "inputs": [
+        "407604b3d9da077313b80cfb7dd2d7fdd3505b2e56a87b4b168c2bf04a7ee512",
+        "5d535af566db6eca300f14afd31cb9d75a7fe3b5b5524fb691ec353d2d004b34"
+      ],
+      "incumbent": {
+        "sha256": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+        "words": 606,
+        "bytes": 12110,
+        "felts": 333
+      },
+      "candidate": {
+        "sha256": "edd4613ef25d2257d2586352ce8ba46cbe91cd6db7bbf1e66bb4f8d022ff1ed5",
+        "words": 707,
+        "bytes": 13955,
+        "felts": 411
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 7,
+        "before": 403824,
+        "after": 197904,
+        "cheaper": 7,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 6,
+          "gained_success": 12
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "sum",
+          "budget": 28272,
+          "before": 23366,
+          "after": 28272
+        }
+      }
+    },
+    "loan": {
+      "inputs": [
+        "0996e0f56d00841a3a95c338d26cc1a6b03ef41e39a87e61aa5233398b8d1736",
+        "41008de6f7d99e07301fed11729dd799a306fea24d6e95f87f29b6af2ed9020b"
+      ],
+      "incumbent": {
+        "sha256": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+        "words": 1423,
+        "bytes": 23944,
+        "felts": 550
+      },
+      "candidate": {
+        "sha256": "2ddafcd6655c0b85cfdc3614f97b49f04753e42e6e10d1be417844cc99e8fbc6",
+        "words": 1654,
+        "bytes": 31076,
+        "felts": 724
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 9,
+        "before": 451290,
+        "after": 416160,
+        "cheaper": 3,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 43,
+        "counts": {
+          "matched": 29,
+          "changed_panic": 6,
+          "gained_success": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 1,
+          "entry": "borrow",
+          "budget": 66219,
+          "before": 63650,
+          "after": 61940
+        },
+        "gained_success": {
+          "scenario": 0,
+          "call": 1,
+          "entry": "borrow",
+          "budget": 72075,
+          "before": 68650,
+          "after": 66220
+        }
+      }
+    },
+    "loot": {
+      "inputs": [
+        "71123c85b05f06493462a6c3d8f7f974700bde6e65e449c6eaf79c9128e84d4b",
+        "f6edc4dce7af51f7db28008a056d82eed26b65387a0c13f3fca23f25918a18f9"
+      ],
+      "incumbent": {
+        "sha256": "0b49df669993b7e2321dfda6b104897ca08de0eb71bffd2b07dbbbcd98e6c73b",
+        "words": 23020,
+        "bytes": 436374,
+        "felts": 8569
+      },
+      "candidate": {
+        "sha256": "c7d341541c8e3479353fa94785809af224a17217bd8b158ff369061d6f937135",
+        "words": 23820,
+        "bytes": 454422,
+        "felts": 8863
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 15,
+        "before": 19990260,
+        "after": 19654510,
+        "cheaper": 15,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 54,
+        "counts": {
+          "matched": 30,
+          "gained_success": 24
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "get_weapon_id",
+          "budget": 233829,
+          "before": 57004,
+          "after": 231854
+        }
+      }
+    },
+    "map": {
+      "inputs": [
+        "c2295e0a8b59b538db98fbbe1f27e143c4aa05ad7b02df55423650e7680544f8",
+        "89efca4ded94b39ae6453e5c5f055981fc816c4576e10645578380b3b2e0ba5f"
+      ],
+      "incumbent": {
+        "sha256": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "words": 45740,
+        "bytes": 1060974,
+        "felts": 19871
+      },
+      "candidate": {
+        "sha256": "5d5f165f6e88faddad91006e31c05f72e075ccdba7367de385f42cb8ddede615",
+        "words": 46276,
+        "bytes": 1076748,
+        "felts": 20131
+      },
+      "policy": "read-window",
+      "totals": {
+        "calls": 58,
+        "before": 28687735,
+        "after": 28411475,
+        "cheaper": 5,
+        "tied": 53,
+        "dearer": 0,
+        "reads_removed": 4
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 163,
+        "counts": {
+          "matched": 149,
+          "changed_panic": 6,
+          "gained_success": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 6,
+          "entry": "update_position",
+          "budget": 2390831,
+          "before": 2387562,
+          "after": 2390132
+        },
+        "gained_success": {
+          "scenario": 0,
+          "call": 6,
+          "entry": "update_position",
+          "budget": 2418902,
+          "before": 2416842,
+          "after": 2390832
+        }
+      }
+    },
+    "prices": {
+      "inputs": [
+        "89349ba892253bebb54564c126449a75a1ffc076f76b8d4fc0f94c287be90461",
+        "1d668c4692d689f7f56c6484e06b17bb543843afb3a0d8a4c630858d22605b44"
+      ],
+      "incumbent": {
+        "sha256": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+        "words": 589,
+        "bytes": 10563,
+        "felts": 307
+      },
+      "candidate": {
+        "sha256": "981c0ae5bb659c213cabd9ad01807d8bd41ee7e3b7a98414ad4c36a8e33ea1f9",
+        "words": 841,
+        "bytes": 17215,
+        "felts": 466
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 5,
+        "before": 123900,
+        "after": 83670,
+        "cheaper": 5,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 14,
+          "gained_success": 4
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "quote",
+          "budget": 20915,
+          "before": 10000,
+          "after": 17050
+        }
+      }
+    },
+    "qualified": {
+      "inputs": [
+        "89349ba892253bebb54564c126449a75a1ffc076f76b8d4fc0f94c287be90461",
+        "1d668c4692d689f7f56c6484e06b17bb543843afb3a0d8a4c630858d22605b44"
+      ],
+      "incumbent": {
+        "sha256": "139e7edb3bd9ad821668dca1a632ff6fbccc2f937525d236375e939f1354442d",
+        "words": 589,
+        "bytes": 10566,
+        "felts": 307
+      },
+      "candidate": {
+        "sha256": "ba4eb3308431d9fdfc8f95e5886191a586d19fdf1cf1ecc5207456dff6df9c6e",
+        "words": 841,
+        "bytes": 17217,
+        "felts": 466
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 5,
+        "before": 123900,
+        "after": 83670,
+        "cheaper": 5,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 18,
+        "counts": {
+          "matched": 14,
+          "gained_success": 4
+        },
+        "passed": false
+      },
+      "examples": {
+        "gained_success": {
+          "scenario": 0,
+          "call": 0,
+          "entry": "quote",
+          "budget": 20915,
+          "before": 10000,
+          "after": 17050
+        }
+      }
+    },
+    "reserve": {
+      "inputs": [
+        "a195d6d2f9e7f891d233aa2905cb92ada7f106b1d9b7220c6f0677ab39b0d55c",
+        "251561bb37054aa1a854eb294724b47c3f5092d44fc12ccaca4f9b5b2f4bd364"
+      ],
+      "incumbent": {
+        "sha256": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797",
+        "words": 772,
+        "bytes": 14488,
+        "felts": 343
+      },
+      "candidate": {
+        "sha256": "8b5c994d3b393ce90aeff902edb55af01af60becb10110c7a1541e70821ccc9f",
+        "words": 679,
+        "bytes": 13175,
+        "felts": 315
+      },
+      "policy": "read-window",
+      "totals": {
+        "calls": 6,
+        "before": 182660,
+        "after": 146400,
+        "cheaper": 2,
+        "tied": 4,
+        "dearer": 0,
+        "reads_removed": 2
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": false,
+      "boundaries": {
+        "below_entry_floor": 0,
+        "probes": 33,
+        "counts": {
+          "matched": 19,
+          "changed_panic": 6,
+          "gained_success": 8
+        },
+        "passed": false
+      },
+      "examples": {
+        "changed_panic": {
+          "scenario": 0,
+          "call": 1,
+          "entry": "read_twice",
+          "budget": 18579,
+          "before": 10000,
+          "after": 14380
+        },
+        "gained_success": {
+          "scenario": 0,
+          "call": 1,
+          "entry": "read_twice",
+          "budget": 27645,
+          "before": 27440,
+          "after": 18580
+        }
+      }
+    },
+    "split128": {
+      "inputs": [
+        "96f5c0518cc8d49e2c70921b2b70bd8a170222df6f2371a159eedaf41e81e069",
+        "bb30f1c514d5ddfe354f3e6b331c7b2095c2ba525a7d5a74a25d44f5a1be5e5a"
+      ],
+      "incumbent": {
+        "sha256": "2c48a61a69fe3660ce4a069b25a55cd69a97102b72a9d2de1ac50e0e74ee73f9",
+        "words": 256,
+        "bytes": 6042,
+        "felts": 183
+      },
+      "candidate": {
+        "sha256": "eb352be88ba191c089e878a7790cb9dd1eac15fd2a39f0893fb8279edc1c2536",
+        "words": 172,
+        "bytes": 5209,
+        "felts": 158
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 8,
+        "before": 75680,
+        "after": 25680,
+        "cheaper": 8,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": true,
+      "boundaries": {
+        "below_entry_floor": 14,
+        "probes": 4,
+        "counts": {
+          "matched": 4
+        },
+        "passed": true
+      },
+      "examples": {}
+    },
+    "split160": {
+      "inputs": [
+        "84fbe269fd201964ce8b39f0e9c752aeaf59d894caad4506a73afa4364552151",
+        "3a2d79370eca549fc7440bc5ab5b06a3bbc475c12d80e00c889a7bb5930164c9"
+      ],
+      "incumbent": {
+        "sha256": "532effa1e1a153fb6eeb0e20d1865ad0ff30c175deb5a94569f8cf1750b70800",
+        "words": 256,
+        "bytes": 6056,
+        "felts": 184
+      },
+      "candidate": {
+        "sha256": "f60e3278225a5bf5d0a56d8c52aa07c8bb910a9a843abe7f059ae321f782eb5b",
+        "words": 191,
+        "bytes": 5435,
+        "felts": 167
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 8,
+        "before": 75680,
+        "after": 37520,
+        "cheaper": 8,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": true,
+      "boundaries": {
+        "below_entry_floor": 14,
+        "probes": 4,
+        "counts": {
+          "matched": 4
+        },
+        "passed": true
+      },
+      "examples": {}
+    },
+    "split192": {
+      "inputs": [
+        "4f723ebceefc04d424182194ac525c86193a152ce32d35910c558ebe10d70812",
+        "bde1594614dc8c9ae1b90ecb44d256813c6ee511e2a741aefcc7c68c7754d17a"
+      ],
+      "incumbent": {
+        "sha256": "e48860cf98f89c99acf58a96fb3e4e8ff801a3e2019afb112f4211ab4de37bd9",
+        "words": 256,
+        "bytes": 6064,
+        "felts": 184
+      },
+      "candidate": {
+        "sha256": "be95e77bd2863de91ce839020562357d5bcaaa26271a02145a1547ff548d9931",
+        "words": 191,
+        "bytes": 5443,
+        "felts": 167
+      },
+      "policy": "strict",
+      "totals": {
+        "calls": 8,
+        "before": 75680,
+        "after": 37520,
+        "cheaper": 8,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "effects_and_results_match": true,
+      "non_regressing": true,
+      "passed": true,
+      "boundaries": {
+        "below_entry_floor": 14,
+        "probes": 4,
+        "counts": {
+          "matched": 4
+        },
+        "passed": true
+      },
+      "examples": {}
+    }
+  }
+}
