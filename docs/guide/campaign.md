@@ -94,6 +94,16 @@ the interface changed, a call behaved differently or at least one call cost
 more gas. A lower total cannot offset a dearer call. Scenario and call numbers
 are zero-based in input order. Missing reports or execution errors are inconclusive.
 
+For time series, keep the comparison JSON with each measured revision.
+The `samples` array records every call in execution order, including ties.
+Join by `inputs[scenario]` (the scenario digest) and zero-based `call`, since
+the same entry may run several times against different states. Each sample
+includes `entry`, `status`, `candidate_status`, `before`, `after`, and `delta`
+(candidate minus incumbent gas). Check `call_match` before treating a
+negative delta as a win. It checks the call under the selected effects
+policy. Interface equality and the optional boundary gate remain separate
+report-level checks. Older reports may omit `samples`.
+
 Default comparison requires identical ordered effects. The experimental
 `--storage-model` permits deletion of duplicate successful reads within an
 uninterrupted sequence of successful reads on a successful call. Panic paths

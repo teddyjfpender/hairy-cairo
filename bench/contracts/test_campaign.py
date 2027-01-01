@@ -252,6 +252,13 @@ example : filterReads true true [] [fetchRead 1] [] = none := by decide +kernel
         self.assertFalse(report["effects_and_results_match"])
         self.assertEqual(report["gas_regressions"][0]["delta"], 1)
         self.assertEqual(report["behavior_failures"][0]["scenario"], 1)
+        samples = report["samples"]
+        self.assertEqual([s["delta"] for s in samples], [1, -50])
+        self.assertEqual([s["call_match"] for s in samples], [True, False])
+        self.assertEqual([(s["scenario"], s["call"]) for s in samples], [(0, 0), (1, 0)])
+        tied = regression_report(base, base, [{"calls": [{}, {}]}])
+        self.assertEqual([s["call"] for s in tied["samples"]], [0, 1])
+        self.assertTrue(all(s["call_match"] and s["delta"] == 0 for s in tied["samples"]))
 
     def test_heldout_sierra_step_is_strict(self):
         read = ["StorageRead", 5000, "0", "7", "0", "10"]

@@ -317,6 +317,7 @@ def regression_report(base, trial, scenarios, storage_model=False):
     require(locations, "empty comparison")
     failures = []
     increases = []
+    samples = []
     entries = {}
     interface_ok = base["interface"] == trial["interface"]
     policy = "read-window" if storage_model else False
@@ -343,11 +344,21 @@ def regression_report(base, trial, scenarios, storage_model=False):
             increases.append(
                 {**site, "before": a["gas"], "after": b["gas"], "delta": delta}
             )
+        sample = {
+            **site,
+            "before": a["gas"],
+            "after": b["gas"],
+            "delta": delta,
+            "candidate_status": b["status"],
+            "call_match": False,
+        }
+        samples.append(sample)
         try:
             check_call(a, b, f"scenario {j} call {i} {a['name']}", policy)
         except ValueError as e:
             failures.append({**site, "reason": str(e)})
         else:
+            sample["call_match"] = True
             row["reads_removed"] += len(a["effects"]) - len(b["effects"])
     return {
         "format": "hc-class-comparison/v1",
@@ -365,6 +376,7 @@ def regression_report(base, trial, scenarios, storage_model=False):
         },
         "behavior_failures": failures,
         "gas_regressions": increases,
+        "samples": samples,
     }
 
 
