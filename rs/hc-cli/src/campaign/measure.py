@@ -248,7 +248,7 @@ def storage(rows):
 
 
 def read_refinement(old, new, across_reads=False):
-    # Only deletion of an adjacent, identical, successful read. No inserts,
+    # Only duplicate successful reads in the permitted read window. No inserts,
     # value substitutions, failed reads, reordered events, or deleted writes.
     if old["status"] != "success":
         return False
@@ -275,29 +275,97 @@ def read_refinement(old, new, across_reads=False):
     )
 
 
+def check_call(a, b, label, allow_reads=False):
+    for k in ("address", "name", "status", "values", "context"):
+        if a[k] != b[k]:
+            raise ValueError(
+                f"{label} changed {k} from {str(a[k])[:250]} to {str(b[k])[:250]}"
+            )
+    if a["effects"] != b["effects"] or a["syscalls"] != b["syscalls"]:
+        require(
+            allow_reads
+            and read_refinement(
+                a,
+                b,
+                allow_reads
+                in (
+                    "forward-map-read",
+                    "reuse-projection",
+                    "reuse-bitmap",
+                    "read-window",
+                ),
+            ),
+            label + " changed ordered effects",
+        )
+
+
 def compare(base, trial, allow_reads=False):
     require(base["interface"] == trial["interface"], "ABI or selectors changed")
     for i, (a, b) in enumerate(zip(base["calls"], trial["calls"], strict=True)):
         label = f"call {i} {a['name']}"
-        for k in ("address", "name", "status", "values", "context"):
-            if a[k] != b[k]:
-                raise ValueError(
-                    f"{label} changed {k} from {str(a[k])[:250]} to {str(b[k])[:250]}"
-                )
-        if a["effects"] != b["effects"] or a["syscalls"] != b["syscalls"]:
-            require(
-                allow_reads
-                and read_refinement(
-                    a,
-                    b,
-                    allow_reads
-                    in ("forward-map-read", "reuse-projection", "reuse-bitmap"),
-                ),
-                label + " changed ordered effects",
-            )
+        check_call(a, b, label, allow_reads)
         require(
             b["gas"] <= a["gas"], f"{label} regressed from {a['gas']} to {b['gas']}"
         )
+
+
+def regression_report(base, trial, scenarios, storage_model=False):
+    """Check every frame even when the first regression is a gas-only change."""
+    locations = [
+        (j, i) for j, sc in enumerate(scenarios) for i in range(len(sc["calls"]))
+    ]
+    require(locations, "empty comparison")
+    failures = []
+    increases = []
+    entries = {}
+    interface_ok = base["interface"] == trial["interface"]
+    policy = "read-window" if storage_model else False
+    for (j, i), a, b in zip(locations, base["calls"], trial["calls"], strict=True):
+        site = {"scenario": j, "call": i, "entry": a["name"], "status": a["status"]}
+        row = entries.setdefault(
+            a["name"],
+            {
+                "calls": 0,
+                "before": 0,
+                "after": 0,
+                "cheaper": 0,
+                "tied": 0,
+                "dearer": 0,
+                "reads_removed": 0,
+            },
+        )
+        row["calls"] += 1
+        row["before"] += a["gas"]
+        row["after"] += b["gas"]
+        delta = b["gas"] - a["gas"]
+        row["dearer" if delta > 0 else "cheaper" if delta < 0 else "tied"] += 1
+        if delta > 0:
+            increases.append(
+                {**site, "before": a["gas"], "after": b["gas"], "delta": delta}
+            )
+        try:
+            check_call(a, b, f"scenario {j} call {i} {a['name']}", policy)
+        except ValueError as e:
+            failures.append({**site, "reason": str(e)})
+        else:
+            row["reads_removed"] += len(a["effects"]) - len(b["effects"])
+    return {
+        "format": "hc-class-comparison/v1",
+        "policy": policy or "strict",
+        "inputs": [digest(s) for s in scenarios],
+        "interface_match": interface_ok,
+        "effects_and_results_match": interface_ok and not failures,
+        "non_regressing": not increases,
+        "passed": interface_ok and not failures and not increases,
+        "scope": "sampled calls at supplied gas budgets",
+        "entries": entries,
+        "totals": {
+            k: sum(row[k] for row in entries.values())
+            for k in next(iter(entries.values()))
+        },
+        "behavior_failures": failures,
+        "gas_regressions": increases,
+    }
 
 
 class Runner:
@@ -311,8 +379,10 @@ class Runner:
         ]
         self.seconds = 0
 
-    def measure(self, raw, scenarios):
-        key = [self.key, digest(raw), digest(scenarios)]
+    def measure(self, raw, scenarios, *, observe=False):
+        # The incumbent enforces independent expectations. For comparison only,
+        # collect the candidate's actual outcomes so we can report every mismatch.
+        key = [self.key, digest(raw), digest(scenarios), observe]
         if self.store and (data := self.store.get("execution", key)) is not None:
             return data
         start = time.monotonic()
@@ -325,7 +395,14 @@ class Runner:
             words = len(json.loads((d / "stock.json").read_bytes())["bytecode"])
             results = []
             for sc in scenarios:
-                atomic(d / "calls.json", dict(sc, include_effects=True))
+                request = dict(sc, include_effects=True)
+                if observe:
+                    request["calls"] = [
+                        dict(call, probe_status=True) for call in sc["calls"]
+                    ]
+                    for call in request["calls"]:
+                        call.pop("expect", None)
+                atomic(d / "calls.json", request)
                 doc = json.loads(
                     run(
                         RUNNER,
@@ -346,7 +423,7 @@ class Runner:
                     name = spec["name"]
                     require(
                         row["name"] == name
-                        and row["status"] == spec.get("status", "success"),
+                        and (observe or row["status"] == spec.get("status", "success")),
                         f"{name} status mismatch",
                     )
                     gas = row["gas_consumed"]
@@ -355,7 +432,7 @@ class Runner:
                         and row["gas_counter"] + gas == spec.get("gas", 1 << 40),
                         f"{name} accounting error",
                     )
-                    if "expect" in spec:
+                    if not observe and "expect" in spec:
                         require(
                             [int(str(v), 0) for v in spec["expect"]]
                             == [int(str(v), 0) for v in row["values"]],

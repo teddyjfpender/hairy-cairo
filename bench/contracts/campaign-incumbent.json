@@ -1,0 +1,292 @@
+{
+  "d1e33f9aa626b30017e31fb0e4053d15014c24d6": {
+    "compared_to": "a4600c47bece7d35e291d1041d45b802ace5ae44",
+    "scenarios": [
+      "book",
+      "trade",
+      "levels",
+      "fifo",
+      "rollback",
+      "mixed"
+    ],
+    "format": "hc-class-comparison/v1",
+    "policy": "read-window",
+    "inputs": [
+      "5d55298571176656c36b31a494b86c695b50a1663d836bb7e0f7bdd08080e1ab",
+      "0832d7844cdb14a4a0ea1bc0500b615e299ca348c3c11e4cb6b527b448bfc61c",
+      "7babdcdec3ed3d6c96a794f7d43fa0e5bfe0fa189b1205f822afede1bb1dfe75",
+      "0714168292dc5c29038cf143013a0640b17c2b6763381bb6e09773c23a4c5d0d",
+      "72dbd13a20a19f85c1e71bf7598fabb8b76216269040748f0948eb1ee95acfda",
+      "3614dc762d08fd70dbfb2a6ad885dc661159090a46da4b02d5d6682c96a91e1f"
+    ],
+    "interface_match": true,
+    "effects_and_results_match": true,
+    "non_regressing": false,
+    "passed": false,
+    "scope": "sampled calls at supplied gas budgets",
+    "entries": {
+      "constructor": {
+        "calls": 6,
+        "before": 2161104,
+        "after": 2161104,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "owner": {
+        "calls": 6,
+        "before": 110880,
+        "after": 110880,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "default_provider": {
+        "calls": 6,
+        "before": 110880,
+        "after": 110880,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_lock_data": {
+        "calls": 16,
+        "before": 415136,
+        "after": 415136,
+        "cheaper": 0,
+        "tied": 16,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_lock": {
+        "calls": 6,
+        "before": 254472,
+        "after": 254472,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "encode_book_key": {
+        "calls": 6,
+        "before": 166746,
+        "after": 166746,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "is_opened": {
+        "calls": 12,
+        "before": 1177116,
+        "after": 1177116,
+        "cheaper": 0,
+        "tied": 12,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "open": {
+        "calls": 7,
+        "before": 2349151,
+        "after": 2349151,
+        "cheaper": 0,
+        "tied": 7,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_book_key": {
+        "calls": 2,
+        "before": 194896,
+        "after": 194896,
+        "cheaper": 0,
+        "tied": 2,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "is_empty": {
+        "calls": 11,
+        "before": 563232,
+        "after": 563232,
+        "cheaper": 0,
+        "tied": 11,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "make": {
+        "calls": 367,
+        "before": 507564025,
+        "after": 505360185,
+        "cheaper": 365,
+        "tied": 2,
+        "dearer": 0,
+        "reads_removed": 70
+      },
+      "get_highest": {
+        "calls": 30,
+        "before": 6092700,
+        "after": 6092700,
+        "cheaper": 0,
+        "tied": 30,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "max_less_than": {
+        "calls": 26,
+        "before": 5118526,
+        "after": 5118526,
+        "cheaper": 0,
+        "tied": 26,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_depth": {
+        "calls": 129,
+        "before": 15859745,
+        "after": 15859745,
+        "cheaper": 0,
+        "tied": 129,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "balance_of": {
+        "calls": 6,
+        "before": 261660,
+        "after": 261660,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "owner_of": {
+        "calls": 1,
+        "before": 32710,
+        "after": 32710,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_currency_delta": {
+        "calls": 6,
+        "before": 397520,
+        "after": 397520,
+        "cheaper": 0,
+        "tied": 6,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "cancel": {
+        "calls": 64,
+        "before": 114000866,
+        "after": 114004646,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 63,
+        "reads_removed": 0
+      },
+      "take": {
+        "calls": 45,
+        "before": 49331010,
+        "after": 49331010,
+        "cheaper": 0,
+        "tied": 45,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "get_order": {
+        "calls": 374,
+        "before": 182440332,
+        "after": 182440332,
+        "cheaper": 0,
+        "tied": 374,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "claim": {
+        "calls": 341,
+        "before": 640212293,
+        "after": 625066806,
+        "cheaper": 341,
+        "tied": 0,
+        "dearer": 0,
+        "reads_removed": 682
+      },
+      "all_orders_of_owner": {
+        "calls": 1,
+        "before": 378936,
+        "after": 378936,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "whitelist": {
+        "calls": 1,
+        "before": 72360,
+        "after": 72360,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "is_whitelisted": {
+        "calls": 1,
+        "before": 26040,
+        "after": 26040,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "token_owed": {
+        "calls": 2,
+        "before": 98740,
+        "after": 98740,
+        "cheaper": 0,
+        "tied": 2,
+        "dearer": 0,
+        "reads_removed": 0
+      },
+      "all_tokens_of_owner": {
+        "calls": 1,
+        "before": 54200,
+        "after": 54200,
+        "cheaper": 0,
+        "tied": 1,
+        "dearer": 0,
+        "reads_removed": 0
+      }
+    },
+    "totals": {
+      "calls": 1473,
+      "before": 1529445276,
+      "after": 1512099729,
+      "cheaper": 706,
+      "tied": 704,
+      "dearer": 63,
+      "reads_removed": 752
+    },
+    "behavior_failures": [],
+    "incumbent": {
+      "sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8",
+      "words": 76276,
+      "bytes": 1817718,
+      "felts": 32064
+    },
+    "candidate": {
+      "sha256": "5bbf904a7a387bdd7bf71b111477fa08eea68957c4be2d5d87631d5133adca96",
+      "words": 76556,
+      "bytes": 1825314,
+      "felts": 32194
+    },
+    "gas_increases": [
+      [
+        "cancel",
+        60
+      ]
+    ]
+  }
+}

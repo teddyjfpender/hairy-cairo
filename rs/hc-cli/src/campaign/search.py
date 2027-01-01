@@ -666,6 +666,20 @@ class Search:
             atomic(self.path(row["sha"]), improved)
             rows.append(row)
 
+    def validate(self, row):
+        def replay(sha):
+            raw = self.path(sha).read_bytes()
+            require(digest(raw) == sha, "stale validation class")
+            return self.runner.measure(raw, self.check)
+
+        data = replay(row["sha"])
+        compare(self.reference, data, row.get("read_policy", False))
+        if row.get("verified_from"):
+            # Only the source step may remove reads. Keep the Sierra step strict
+            # against its actual input, including the per-call gas bound.
+            compare(replay(row["verified_from"]), data)
+        return data
+
     def result(self):
         atomic(self.path(self.baseline["sha"]), self.base_raw)
         if self.o.live:
@@ -705,11 +719,7 @@ class Search:
                     continue
                 try:
                     if self.reference:
-                        data = self.runner.measure(
-                            self.path(r["sha"]).read_bytes(), self.check
-                        )
-                        compare(self.reference, data, r.get("read_policy", False))
-                        r["validation"] = score(data, {})
+                        r["validation"] = score(self.validate(r), {})
                     passed.append(r)
                 except ValueError as e:
                     withheld.append({"sha": r["sha"], "reason": str(e)})

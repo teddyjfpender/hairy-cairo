@@ -316,6 +316,18 @@ def parse():
         ):
             p.add_argument("--" + flag, action="store_true")
     p = commands.add_parser(
+        "compare",
+        help="replay two Sierra classes and check each call against the incumbent",
+    )
+    p.add_argument("incumbent", type=Path)
+    p.add_argument("candidate", type=Path)
+    p.add_argument("--scenario", action="append", type=Path, required=True)
+    p.add_argument(
+        "--storage-model",
+        action="store_true",
+        help="allow duplicate successful reads to disappear only within read-only windows on successful calls",
+    )
+    p = commands.add_parser(
         "show", help="explain trials, compare runs or browse interactively"
     )
     p.add_argument("directory", type=Path)
@@ -343,6 +355,24 @@ def parse():
 
 
 def execute(o):
+    if o.mode == "compare":
+        from measure import Runner, regression_report
+
+        cases = [read(p) for p in o.scenario]
+        require(all(sc.get("calls") for sc in cases), "empty comparison scenario")
+        runner = Runner()
+        a, b = o.incumbent.read_bytes(), o.candidate.read_bytes()
+        old = runner.measure(a, cases)
+        new = runner.measure(b, cases, observe=True)
+        result = regression_report(old, new, cases, o.storage_model)
+        for label, raw, m in [("incumbent", a, old), ("candidate", b, new)]:
+            result[label] = {
+                "sha256": digest(raw),
+                "words": m["words"],
+                "bytes": m["bytes"],
+                "felts": m["felts"],
+            }
+        return result
     if o.mode == "discover":
         return discover(o)
     if o.mode == "audit":
@@ -434,6 +464,8 @@ if __name__ == "__main__":
                 json.dump(result, f, indent=2)
         if result is not None:
             print(json.dumps(result, indent=2))
+        if options.mode == "compare" and not result["passed"]:
+            sys.exit(1)
     except (
         KeyError,
         OSError,

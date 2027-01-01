@@ -80,6 +80,30 @@ to tune and `--check` to validate. A scenario starts with fresh state and
 preserves call order within it. Duplicate call sequences across splits are
 rejected. An absent validation set gives training evidence only.
 
+## Compare against a previous winner
+
+```sh
+hc campaign compare previous.contract_class.json next.contract_class.json \
+  --scenario trades.json --scenario rollback.json --report comparison.json
+```
+
+Use fresh output paths. The incumbent must satisfy the scenario expectations.
+The candidate is observed independently. Check `effects_and_results_match`
+and `non_regressing` separately. Exit status 1 with a completed report means
+the interface changed, a call behaved differently or at least one call cost
+more gas. A lower total cannot offset a dearer call. Scenario and call numbers
+are zero-based in input order. Missing reports or execution errors are inconclusive.
+
+Default comparison requires identical ordered effects. The experimental
+`--storage-model` permits deletion of duplicate successful reads within an
+uninterrupted sequence of successful reads on a successful call. Panic paths
+remain strict. Replay covers only those inputs at their supplied gas budgets.
+It cannot prove equivalence for other states or gas limits.
+
+For campaigns with `--check`, a Sierra finalist also has to match its immediate
+input class on held-out calls, with exact effects and no per-call gas increase.
+Source-level read allowances never extend to the Sierra step.
+
 ## Choose a class
 
 The search starts from the original. Limit eligible edits with repeatable

@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -19,10 +19,10 @@ import campaign_cases
 import campaign_proofs
 from discovery import signature, words
 from foundry import relocate
-from history import Store, choices, frontier, prioritize, public
-from measure import compare, normalized, storage
+from history import Store, choices, digest, frontier, prioritize, public
+from measure import compare, normalized, regression_report, storage
 from proofs import TRACE, check, lean_tool
-from search import score, weights
+from search import Search, score, weights
 from semantics import obligation, packed, quotient, solve
 
 
@@ -154,6 +154,94 @@ class Safety(unittest.TestCase):
                 compare(obs([a, bad]), obs([a]), True)
         with self.assertRaises(ValueError):
             compare(obs([a, a], "panic"), obs([a], "panic"), True)
+
+        cases = [{"calls": [{}]}]
+        b = [*a[:3], "9", *a[4:]]
+        old, new = obs([a, b, a]), obs([a, b])
+        self.assertFalse(regression_report(old, new, cases)["passed"])
+        self.assertTrue(regression_report(old, new, cases, True)["passed"])
+        self.assertFalse(
+            regression_report(obs([a, a], "panic"), obs([a], "panic"), cases, True)[
+                "passed"
+            ]
+        )
+        self.assertFalse(
+            regression_report(old, dict(old, interface="different"), cases)["passed"]
+        )
+        with self.assertRaises(ValueError):
+            regression_report(old, new, cases * 2)
+
+    def test_regression_report_checks_every_call(self):
+        call = {
+            "name": "x",
+            "address": 1,
+            "context": {},
+            "status": "success",
+            "values": [1],
+            "gas": 100,
+            "effects": [],
+            "syscalls": {},
+        }
+        base = {"interface": "same", "calls": [call, call]}
+        candidate = dict(
+            base, calls=[dict(call, gas=101), dict(call, gas=50, values=[2])]
+        )
+        report = regression_report(base, candidate, [{"calls": [{}]}] * 2)
+        self.assertEqual(report["totals"]["after"], 151)
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["non_regressing"])
+        self.assertFalse(report["effects_and_results_match"])
+        self.assertEqual(report["gas_regressions"][0]["delta"], 1)
+        self.assertEqual(report["behavior_failures"][0]["scenario"], 1)
+
+    def test_heldout_sierra_step_is_strict(self):
+        read = ["StorageRead", 5000, "0", "7", "0", "10"]
+
+        def sample(n, gas):
+            return {
+                "interface": "same",
+                "calls": [
+                    {
+                        "name": "x",
+                        "address": 1,
+                        "context": {},
+                        "status": "success",
+                        "values": [10],
+                        "gas": gas,
+                        "effects": [read] * n,
+                        "syscalls": {"StorageRead": n},
+                    }
+                ],
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            search = Search.__new__(Search)
+            search.out = Path(tmp)
+            search.check = [{"calls": [{}]}]
+            search.reference = sample(2, 100)
+            search.runner = Mock()
+            row = {
+                "sha": digest(b"final"),
+                "verified_from": digest(b"source"),
+                "read_policy": "read-window",
+            }
+            (search.out / "objects").mkdir()
+            for raw in [b"source", b"final"]:
+                search.path(digest(raw)).write_bytes(raw)
+            final = sample(1, 90)
+            search.runner.measure.side_effect = [final, sample(1, 95)]
+            self.assertEqual(search.validate(row), final)
+            for source, error in [
+                (sample(2, 95), "ordered effects"),
+                (sample(1, 85), "regressed"),
+            ]:
+                search.runner.measure.side_effect = [final, source]
+                with self.assertRaisesRegex(ValueError, error):
+                    search.validate(row)
+            search.path(row["verified_from"]).write_bytes(b"changed")
+            search.runner.measure.side_effect = [final]
+            with self.assertRaisesRegex(ValueError, "stale validation"):
+                search.validate(row)
 
     def test_objectives(self):
         def row(name, g, w):
@@ -336,6 +424,55 @@ class Live(unittest.TestCase):
             *args,
             ok=ok,
         )
+
+    def test_compare_detects_missing_revert_and_persisted_write(self):
+        a = self.search("reserve", "strict", "--rule", "adjacent-read")
+        old = Path("strict/objects") / a["baseline"]["sha"]
+        source = self.root / "reserve/src/lib.cairo"
+        source.write_text(source.read_text().replace("assert(false, 'stop');", ""))
+        subprocess.run(
+            ["scarb", "--release", "build"],
+            cwd=self.root / "reserve",
+            capture_output=True,
+            check=True,
+        )
+        new = "reserve/target/release/reserve_Test.contract_class.json"
+        self.hc(
+            "compare",
+            old,
+            new,
+            "--scenario",
+            "reserve-check.json",
+            "--storage-model",
+            "--report",
+            "loss.json",
+            ok=False,
+        )
+        loss = json.loads((self.root / "loss.json").read_text())
+        self.assertTrue(loss["interface_match"])
+        self.assertFalse(loss["effects_and_results_match"])
+        failures = loss["behavior_failures"]
+        self.assertEqual([x["entry"] for x in failures], ["reject", "read_twice"])
+        self.assertIn("changed status", failures[0]["reason"])
+        self.assertIn("changed values", failures[1]["reason"])
+
+    def test_compare_incumbent(self):
+        a = self.search("lanes43", "first", "--trials", "1", "--require-arithmetic")
+        old = Path("first/objects") / a["baseline"]["sha"]
+        new = (
+            Path("first/frontier")
+            / a["choices"]["fastest"]
+            / "class.contract_class.json"
+        )
+        args = ("--scenario", "lanes43-check.json")
+        win = self.hc("compare", old, new, *args)
+        self.assertTrue(win["passed"])
+        self.assertGreater(win["totals"]["cheaper"], 0)
+        self.hc("compare", new, old, *args, "--report", "regressed.json", ok=False)
+        loss = json.loads((self.root / "regressed.json").read_text())
+        self.assertTrue(loss["effects_and_results_match"])
+        self.assertEqual(loss["totals"]["dearer"], win["totals"]["cheaper"])
+        self.assertFalse(loss["passed"])
 
     def test_rebuild_resume_and_refusal(self):
         cfg = ("--trials", "1", "--require-arithmetic")

@@ -115,3 +115,35 @@ The collector checks class bindings, compiler binary consistency, comparable
 trial inputs and the Sierra audit results. It refuses conflicting replacement
 of a revision. Elapsed time includes concurrent local work. Compare gas and
 size on identical workload digests and consider timing separately.
+
+## Compare successive CLOB winners
+
+The [selected-class replay](campaign-incumbent.json) compares the classes
+archived by the standalone order book at `a4600c4` and `d1e33f9`. Both commits
+have the same six scenarios. This comparison uses the experimental read
+window. It validates 752 fewer reads on the observed calls. It does not
+establish equivalence for arbitrary inputs.
+
+| Entry | Calls | Cheaper | Equal | Dearer | Gas change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| make | 367 | 365 | 2 | 0 | −2,203,840 |
+| claim | 341 | 341 | 0 | 0 | −15,145,487 |
+| cancel | 64 | 0 | 1 | 63 | +3,780 |
+| All entries | 1,473 | 706 | 704 | 63 | −17,345,547 |
+
+Each successful cancellation costs 60 more gas. The candidate fails the
+per-call gas check against the previous winner even though it passed against
+the original baseline. Stock bytecode also grows from 76,276 to 76,556 words.
+
+With both commits available in a local clone and the campaign tools on PATH,
+reproduce the snapshot from the Hairy-Cairo root with the following command.
+
+```sh
+python3 bench/contracts/campaign_incumbent.py ../cairo-clob > /tmp/incumbent.json
+diff -u bench/contracts/campaign-incumbent.json /tmp/incumbent.json
+```
+
+The script verifies the archived class digests and scenario bytes. It expects
+the gas check to fail and the behavior check to pass. The snapshot keeps
+per-entry counts and distinct gas increases. Use `hc campaign compare` with
+`--report` for individual call locations.
