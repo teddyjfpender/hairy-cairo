@@ -146,6 +146,15 @@ prints the underlying parser inventory. Use `--beam` for search breadth,
 deadline. A running build, verification and validation can finish later.
 `--quick` caps source trials at five.
 
+The `fixed-xor-mask` rule proposes constant masks for short generator-table
+loops. It looks for a fresh zero-based u32 counter, a literal bound of 2 to
+8, and a conditional XOR selected by a shifted bit. The candidate keeps
+table accesses conditional and in order. Review the shift implementation
+and operand types before using it. The pattern assumes unsigned logical
+right shift and ordinary bitwise operations. It does not resolve custom
+operator semantics. Test every selector value, check code size and probe
+low gas budgets. The catalog entry is a proposal, with no equivalence proof.
+
 All observed calls, including setup and reverts, must match status, result,
 context and ordered effects. Gas may never increase on an individual call.
 Effects compare syscall charges while allowing different remaining gas.

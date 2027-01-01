@@ -117,6 +117,49 @@ fn placement(here: &Here, changes: &mut Vec<Change>) {
     }
 }
 
+// Specialize a bounded generator-table fold. Keep the conditional table
+// access, its order, and the final counter for code following the loop.
+fn xor_fold(init: &str, body: &str, indent: &str) -> Option<String> {
+    let pattern = concat!(
+        "while $index<$count{let $bit:u8=$index.try_into().unwrap();",
+        "if(OptBitShift::shr($word,$bit.into())&1)==1{",
+        "$acc=$acc^*$table.at($index);}$index+=1;}"
+    );
+    let vars = lanes::bindings(pattern, body.trim_end_matches(';'))?;
+    let (index, word, acc, table) = (vars["index"], vars["word"], vars["acc"], vars["table"]);
+    let n = vars["count"].parse::<u32>().ok()?;
+    if !(2..=8).contains(&n) || init != format!("let mut {index}=0_u32;") {
+        return None;
+    }
+    let mut code = String::new();
+    for i in 0..n {
+        let mask = 1 << i;
+        code.push_str(&format!(
+            "if ({word} & {mask}) != 0 {{ {acc} = {acc} ^ *{table}.at({i}); }}\n{indent}"
+        ));
+    }
+    code.push_str(&format!("{index} += {n};"));
+    Some(code)
+}
+
+fn xor_folds(here: &Here, changes: &mut Vec<Change>) {
+    let tree = here.tree;
+    for list in tree.inside(here.function.body).filter(|&n| tree.kind(n) == "StatementList") {
+        for pair in tree.children(list).windows(2) {
+            let (init, stmt) = (pair[0], pair[1]);
+            let raw = tree.text(stmt);
+            if !raw.starts_with("while") || raw.contains("//") || raw.contains("/*") {
+                continue;
+            }
+            if let Some(code) = xor_fold(&tree.tokens(init), &tree.tokens(stmt), tree.indent(stmt))
+            {
+                changes.push(plain(here, "fixed-xor-mask", vec![here.edit(tree.range(stmt), code)],
+                    "Requires unsigned words with logical OptBitShift::shr and ordinary bitwise operators. Check all selector bits and low gas budgets."));
+            }
+        }
+    }
+}
+
 fn priority(c: &Change) -> u8 {
     match c.rule {
         "power-table" => 0,
@@ -199,6 +242,7 @@ impl Plan {
             if !guards.is_empty() {
                 changes.push(plain(&here,"branch-group",guards,"Charge conditional blocks where taken. Check gas limits and inputs exercising all branches."));
             }
+            xor_folds(&here, &mut changes);
             placement(&here, &mut changes);
         }
         // Keep the alternate implementations of a site together. Functions with a
@@ -461,4 +505,18 @@ mod tests {
         assert_ne!(p.key(0), other.key(0));
         assert_eq!(p.key(1), other.key(1));
     }
+}
+
+#[test]
+fn bounded_xor_fold_guards_and_masks() {
+    let init = "let mut k=0_u32;";
+    let body = "while k<5{let bit:u8=k.try_into().unwrap();if(OptBitShift::shr(bits,bit.into())&1)==1{sum=sum^*gen.at(k);}k+=1;}";
+    let out = xor_fold(init, body, "    ").unwrap();
+    assert!(out.contains("(bits & 16) != 0 { sum = sum ^ *gen.at(4); }"));
+    assert!(out.ends_with("k += 5;"));
+    assert!(xor_fold("let mut k=1_u32;", body, "").is_none());
+    for bad in ["k<9", "k<len", "j<5"] {
+        assert!(xor_fold(init, &body.replace("k<5", bad), "").is_none());
+    }
+    assert!(xor_fold(init, &body.replace("gen.at(k)", "gen.at(i)"), "").is_none());
 }
