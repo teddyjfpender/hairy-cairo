@@ -1,0 +1,20 @@
+--- a/crates/falcon_1024/src/hash_to_point.cairo
++++ b/crates/falcon_1024/src/hash_to_point.cairo
+@@ -395,8 +395,16 @@
+ let r=crate::fk::block_k(p,l,crate::fk::ef());
+ if l!=1{
+ let([f0,hi,oo,_,_,_,_,_,_,_],(b00,b01,b02,b03,_))=r;
+-rs(f0,m128,d,ref coeffs);
++let even=f0&m128;
++let ef:felt252=even.into();
++let wf:felt252=f0.into();
++if let Some(q)=TryInto::<felt252,u128>::try_into((wf+ef*65535)*INV256){
++let(h,l)=bounded_int::div_rem(q,n64);
++x64(l,d,ref coeffs);
+ if full(@coeffs){return;}
++x64h2(h,d,ref coeffs);
++if full(@coeffs){return;}
++}
+ let(g0,b04)=crate::fk::row0v(hi,oo,b00,b02,b03,kc);
+ rs(g0,m128,d,ref coeffs);
+ if full(@coeffs){return;}

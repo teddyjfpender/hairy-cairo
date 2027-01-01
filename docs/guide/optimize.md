@@ -397,3 +397,178 @@ an entry point as a Lean literal, and `Paths.explore` lists its paths. The kerne
   after another. Calls that come in during another call are part of the replies, so `next` must account for them.
 
 No command and no report uses these theorems. `hc certify` claims the same as without them.
+
+## Choose Sierra rules with Foundry
+
+`hc tune` runs a trusted package once for the baseline. Give it the original Starknet class,
+the package directory, the fully qualified target and a new output directory outside the project.
+For example, run `hc tune original.contract_class.json contracts --entry Token.transfer --calls 8 --trial share --trial joins -o search`.
+Use deterministic tests that assert the expected return values and effects. The package must
+produce the same Sierra, class version, entry points and ABI as the original.
+
+Each trial adds one rule or a comma-separated group to the rules already retained. Without
+explicit trials the order is `share`, `joins`, `inline`. Each candidate starts from the original.
+The tool repacks the Sierra and runs `hc verify` against the original with the exact candidate
+class. It requires the never-dearer result for every entry point. The [contract proof
+limits](#contracts-and-never-dearer) still apply. A failed check stops the run.
+
+Use `--max-felts` to cap candidate Sierra program length and `--min-mean-saving` to set a
+minimum average gas reduction against the original. The default minimum is one gas.
+The tool compares calls by test, contract, function and ordinal. A regression on any measured
+call disqualifies a candidate. It ranks the target by total gas, then worst observed call,
+then Sierra length. The search is greedy and depends on trial order. The measured saving
+applies to these calls only. Evaluate the selection with separate tests before using it.
+
+Read `selection.json` for the selected file and digest, or the original if no trial qualified.
+Numbered directories contain each bundle, class and verification report. A class that exceeds
+the cap skips measurement. Program length alone does not establish Starknet acceptance.
+
+For source exploration, `hc advise --measure` also tries chunk sizes from 8 through 128 for
+a pure loop that sums a `Span<felt252>` into a zero-initialized `felt252`. The scalar loop
+handles the remainder. Test small spans too, since setup can outweigh the saving. These
+suggestions are experimental and have no equivalence certificate.
+
+## Find expensive hashes
+
+For Keccak, `hc gas --run` reports the number of syscall invocations in the Sierra walk
+and the number of rounds charged by Foundry. Round gas is part of the hash total. The JSON
+report includes `entries[].calls[].keccak` with the individual call's counts, round gas
+and invocation counts by source location. The trace counts rounds in aggregate. When
+several sites share the charge, the report leaves that gas unattributed to specific lines.
+An empty input and a two-block input can have the same combined charge as two single blocks.
+A price table must agree with both the Foundry summary and the reconstructed call totals.
+
+Use `hc advise --run --measure --patches patches` in a trusted Foundry package with
+statement locations enabled. The following source patterns can generate competing edits.
+
+* Literal ASCII byte strings in fully qualified core Keccak-256 calls can become a constant
+  little-endian u256. The rule rejects escape sequences.
+* A loop over an immutable span parameter can cache an unchanged Keccak or Poseidon result
+  at first use. A zero-trip loop still skips the hash. For the recognized pure field sum
+  over a u32 range, the advisor can replace repeated additions with a field product.
+  Updated spans and iteration-dependent inputs are excluded.
+* Recognized byte loops can pack padded little-endian lanes, copy spans eight bytes at a
+  time, specialize big-endian serialization or unroll extraction of complete digest limbs.
+  `extract-word` unrolls eight division and remainder steps from a zero counter.
+  `batch-rounds` groups four iterations over a 24-element u128 table, preserving
+  the order. Both can increase class size. See the [SHAKE measurements](../../bench/contracts/TRANSFER.md).
+  The delimiter comes from the source. No hash primitive is substituted.
+
+These are narrow syntactic matches. Check the generated source, measure short and long
+inputs separately and validate against independent vectors. Estimated loop savings can
+exclude replacement overhead. Source suggestions are outside the proof for `hc tune`.
+
+## Search a trusted Cairo package with `hc explore`
+
+For workspace discovery, resumable searches and class comparisons, see [`hc campaign`](campaign.md).
+
+Use this when a change to the algorithm or the representation of an intermediate
+value could save more than a local instruction rewrite. Give the tool an offline,
+standalone Scarb package with a release Starknet target, its artifact name and
+one or more stateful ABI workloads. It builds a copy under the system temporary
+directory. Build plugins still run with your permissions. Resolve dependencies
+first and avoid dependencies on relative paths outside the package.
+
+```sh
+hc explore contracts --class-name exchange_Book \
+  --scenario orders.json --scenario fees.json --check deep-queue.json \
+  --source src/book.cairo --source src/math --entry take \
+  --trials 40 --beam 2 -o search
+```
+
+Use the file stem before `.contract_class.json`. Each scenario is an
+`o2-run contract` JSON file with a nonempty `calls` array. Each call needs
+a name. Include calldata, expected response, caller and address. Specify
+`"status":"panic"` and expected panic data for a rejection. Calls share state
+within one file. A new file starts from the same empty environment. See the
+[BookManager generator](../../bench/contracts/clob_search.py) for a stateful
+example. The default budget is 2^40 gas per call. Supply realistic budgets
+as well if callers may run close to their limits.
+
+* The search matches source expressions and function bodies. It tries fixed
+  bit slices, packed field access and sums, power-of-two lookup, de Bruijn bit
+  scans, bounded fixed-point multiplication, shared quotient and remainder,
+  small loops, hash packing, inlining and gas placement. Some rules have only
+  one supported source shape. Check name resolution, primitive integer types
+  and any custom trait implementations before adopting an edit.
+* `--gas-report FILE` takes an optional `hc gas --report` file. Function costs
+  order the work within a rule family. The search uses fresh release executions
+  for every decision. The profile may come from a different workload.
+* The beam retains several distinct scores. A later edit can replace conflicting
+  edits. The trial limit counts candidate builds, including failures. Neither
+  the search nor its order guarantees a global minimum.
+* A candidate needs the same ABI and entry selectors. Each call must match
+  status, returned values, syscall counts and ordered effects, including host
+  charges. Absolute gas balances may change. Unknown effect types fail closed.
+  No measured call may get dearer. Repeated `--entry` options restrict the sum
+  and worst-call gas used for ranking. Remaining ties prefer fewer stock
+  bytecode words and fewer serialized Sierra felts. The default word cap is
+  81,920. `--max-bytes` bounds the actual Sierra class file size.
+* Keep independent cases for `--check`. Only the original and final selection
+  run those cases. A regression withholds the proposed class. Inspect
+  `withheld` and the selected digests, since a completed search can validly
+  return the original. Execution or build failures may also stop the command.
+
+The output directory must be new and outside the package. `plan.json` lists
+sites and assumptions, `order.json` gives the schedule, and `trials.jsonl`
+records parents, edits, patch digests, scores and rejections. `selection.json`
+binds the chosen patch and class to per-call measurements. Read
+`training_totals` and `check_totals` for separate per-entry summaries including
+setup calls and expected panics, even when ranking just one method. `selected.patch`
+applies at the package root. `selected.contract_class.json` is the resulting
+Sierra class. A class change can affect the class hash, withdrawal thresholds,
+out-of-gas behavior and interactions outside the supplied tests.
+
+```sh
+# Rebuild the recipe first and repeat on another workload.
+hc explore contracts --class-name exchange_Book --scenario more-orders.json \
+  --recipe search/selection.json --trials 1 -o replay
+
+# First build the recipe, then omit one edit at a time from that same recipe.
+hc explore contracts --class-name exchange_Book --scenario orders.json \
+  --recipe search/selection.json --ablate --trials 40 -o contributions
+```
+
+Recipes identify edits by content. Replay reconstructs the edits from the
+package and checks the patch digest. Changes elsewhere in the package or
+toolchain can still affect the resulting class. Use the same source filters
+and compare class digests for exact reproduction. For a recipe of N edits,
+budget N + 1 builds for a complete omission study. With one more build
+available, the search also tries removing all edits whose individual removal
+improved or tied the original recipe score. It only tries that combination if
+two or more qualify. These conditional savings can overlap.
+
+### Optional Sierra verification
+
+`--finish-sierra all` runs the checked contract optimizer on the best rebuilt
+source class. A comma-separated rule list narrows that pass. It repacks the
+result, runs `hc verify` against `source.contract_class.json`, checks entry
+coverage and the class digest, and remeasures the result before selection.
+The final validation still compares with the original package. This workflow
+edits Cairo and Sierra only. The stock compiler supplies execution code.
+
+The receipt in `sierra/verify.json` applies to the Sierra step under the
+premises in the report. It does **not** prove the preceding source changes.
+Review the patch, repeat your own Foundry tests and check any storage
+compatibility and gas assumptions before considering deployment.
+
+### Choosing the next entry point
+
+In the [BookManager experiment](../../bench/contracts/CLOB_SEARCH.md), the
+runner measured a 41.69% reduction on successful `take` calls. Those calls
+accounted for only 3.77% of the remaining gas across the four trading methods.
+The workload included a long FIFO queue with hundreds of claims. In the
+separate Foundry sample, `cancel` took a much larger share.
+
+| Share of remaining gas on successful trades | Runner | Foundry |
+| --- | ---: | ---: |
+| make | 38.71% | 40.15% |
+| take | 3.77% | 16.81% |
+| cancel | 8.66% | 29.36% |
+| claim | 48.86% | 13.68% |
+
+For another iteration across both samples, try `--entry make` with the saved
+recipe. For a queue-heavy workload, add `--entry claim`. Include setup calls
+and rejections in the scenarios to keep the per-call checks active. The
+[recorded totals](../../bench/contracts/clob-explore.json) separate successful
+trades from expected panics. Use your own call mix when prioritizing an entry.

@@ -8,7 +8,11 @@
 mod across;
 mod cost;
 mod effects;
+pub(crate) mod explore;
 mod flow;
+mod hashes;
+mod kernels;
+mod lanes;
 pub(super) mod measure;
 mod members;
 mod patch;
@@ -164,6 +168,7 @@ fn find(
     editable: &[bool],
     names: &[&str],
 ) -> (Vec<Suggestion>, Vec<Skipped>) {
+    let kernels = kernels::Kernels::read(trees, library);
     let (mut good, mut skipped) = rules::structs(library, types, trees, names);
     for function in &library.functions {
         let tree = &trees[function.file];
@@ -179,6 +184,16 @@ fn find(
         good.extend(rules::branches(&here));
         good.extend(rules::divisions(&here));
         good.extend(rules::products(&here));
+        good.extend(hashes::find(&here));
+        good.extend(lanes::find(&here));
+        good.extend(kernels.find(&here));
+        for mut edit in kernels.fixed_point(&here, false).into_iter().chain(kernels.unroll(&here)) {
+            edit.safety = suggest::Safety::Review;
+            good.push(edit);
+        }
+        for width in [8, 16, 32, 64, 128] {
+            good.extend(rules::felt_sum(&here, width));
+        }
         let (more, refused) = members::unused(&here, &found.rewrites);
         // The new code for the members has the address only once.
         good.retain(|one| {

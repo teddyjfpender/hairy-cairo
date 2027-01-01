@@ -146,7 +146,9 @@ impl Together {
         };
         for (at, advice) in good.iter().enumerate() {
             let one = &advice.suggestion;
-            let why = if one.safety == Safety::Layout {
+            let why = if one.safety == Safety::Review {
+                Some("review the arithmetic separately or measure with hc explore".to_owned())
+            } else if one.safety == Safety::Layout {
                 Some("breaks stored data".to_owned())
             } else if let Some(why) = refused.get(&(at + 1)) {
                 Some(why.clone())

@@ -214,7 +214,7 @@ impl HintProcessorLogic for Trace<'_, '_> {
             // In the failure arm Cairo returns a span of revert data. In
             // particular StorageRead no longer has a felt at response[2].
             let tag = match name {
-                "StorageRead" => 5,
+                "StorageRead" | "Keccak" => 5,
                 "StorageWrite" | "SendMessageToL1" => 6,
                 "EmitEvent" => 7,
                 "GetExecutionInfo" => 3,
@@ -248,6 +248,24 @@ impl HintProcessorLogic for Trace<'_, '_> {
                 _ => return Err(HintError::CustomHint("invalid syscall tag".into())),
             };
             let mut effect = match name {
+                // The upstream host performs Keccak. Retain the entire input
+                // span, charge, failure tag and either the two limbs or panic data.
+                "Keccak" if failed => json!([
+                    name,
+                    gas,
+                    span(vm, (p + 2usize)?)?,
+                    integer(4)?,
+                    integer(5)?
+                ]),
+                "Keccak" => json!([
+                    name,
+                    gas,
+                    span(vm, (p + 2usize)?)?,
+                    integer(4)?,
+                    integer(5)?,
+                    integer(6)?,
+                    integer(7)?
+                ]),
                 "StorageRead" if failed => {
                     json!([
                         name,

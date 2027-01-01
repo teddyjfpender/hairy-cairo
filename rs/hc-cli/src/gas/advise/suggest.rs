@@ -24,6 +24,8 @@ pub(super) enum Safety {
     SameValue,
     /// Nothing about values changes. Only the place where a call runs out of gas can.
     GasOnly,
+    /// A specialized arithmetic kernel requires a review of source assumptions.
+    Review,
     /// Data that a deployed contract has stored cannot be read any more.
     Layout,
 }

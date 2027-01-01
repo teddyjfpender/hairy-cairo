@@ -1,0 +1,13 @@
+[package]
+name = "fold_test"
+version = "0.1.0"
+edition = "2024_07"
+[dependencies]
+starknet = "2.18.0"
+[dev-dependencies]
+snforge_std = "0.59.0"
+[[target.starknet-contract]]
+[tool.scarb]
+allow-prebuilt-plugins = ["snforge_std"]
+[profile.dev.cairo]
+unstable-add-statements-code-locations-debug-info = true

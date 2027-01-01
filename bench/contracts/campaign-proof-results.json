@@ -1,0 +1,1917 @@
+{
+  "proofs": {
+    "lanes62": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 5,
+        "trials": 2,
+        "builds": 3,
+        "rejected": 0,
+        "choices": {
+          "fastest": "edd4613ef25d2257d2586352ce8ba46cbe91cd6db7bbf1e66bb4f8d022ff1ed5",
+          "compact": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+          "balanced": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082"
+        },
+        "seconds": 6.145365333999507,
+        "build_seconds": 0.7374167909147218,
+        "first_improvement_seconds": 4.497070042067207,
+        "withheld": 0,
+        "baseline": {
+          "sha": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+          "total": 121762,
+          "weighted": 121762,
+          "worst": 61934,
+          "words": 606,
+          "bytes": 12110,
+          "felts": 333
+        },
+        "validation_baseline": 282062,
+        "frontier": [
+          {
+            "sha": "edd4613ef25d2257d2586352ce8ba46cbe91cd6db7bbf1e66bb4f8d022ff1ed5",
+            "total": 56544,
+            "weighted": 56544,
+            "worst": 28272,
+            "words": 707,
+            "bytes": 13955,
+            "felts": 411,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 141360,
+            "sierra_from": "0680e588355781674520daae2c023c5c1a06049b98f7c90aa66bbaf1653cd00f",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+            "total": 121762,
+            "weighted": 121762,
+            "worst": 61934,
+            "words": 606,
+            "bytes": 12110,
+            "felts": 333,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 282062,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "lanes62::subtotal",
+            "graph": "bee5892e07ed84ad65dc4baa1469ede412f02e23ba033d8903b4f80e405d90c4",
+            "functions": 42,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "lanes62::subtotal",
+            "graph": "32ebf5dd1512536122dc9f0636608ed654ecf89f2fe562dc4bf4705503d0a3c9",
+            "functions": 61,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "eef53e77d6d0808f06de662fbb6a3d8a708cea2def434718ef66a7c65e671861"
+        },
+        "rebuilt": "0680e588355781674520daae2c023c5c1a06049b98f7c90aa66bbaf1653cd00f",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "lanes43": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 5,
+        "trials": 2,
+        "builds": 3,
+        "rejected": 0,
+        "choices": {
+          "fastest": "e040b575a24cc3a2712dda94dfcd511f796657fb8b50df3b41fe2207dfea1aa6",
+          "compact": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+          "balanced": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572"
+        },
+        "seconds": 4.35505816701334,
+        "build_seconds": 0.7996950839878991,
+        "first_improvement_seconds": 2.6514269169420004,
+        "withheld": 0,
+        "baseline": {
+          "sha": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+          "total": 147494,
+          "weighted": 147494,
+          "worst": 74800,
+          "words": 606,
+          "bytes": 12100,
+          "felts": 333
+        },
+        "validation_baseline": 344286,
+        "frontier": [
+          {
+            "sha": "e040b575a24cc3a2712dda94dfcd511f796657fb8b50df3b41fe2207dfea1aa6",
+            "total": 64550,
+            "weighted": 64550,
+            "worst": 32275,
+            "words": 772,
+            "bytes": 14989,
+            "felts": 453,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 161375,
+            "sierra_from": "b4e357f980a8100e4cd692fbb66d32cc071084c6cbb7ace6c73052797405f5d4",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+            "total": 147494,
+            "weighted": 147494,
+            "worst": 74800,
+            "words": 606,
+            "bytes": 12100,
+            "felts": 333,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 344286,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "lanes43::subtotal",
+            "graph": "590f116bc35e17eb0300b3e83b2a629efb9fae3edc5027b80ea73b866fc62b95",
+            "functions": 44,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "lanes43::subtotal",
+            "graph": "c64a5fed1928d0b1c89e9e63d0a35aa77496211e7eba045ccea66a27c8fdf54b",
+            "functions": 62,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "2509850efdf166e53a995c3cc042c78ddfd4a2b41550d5084e23df6ec5cac881"
+        },
+        "rebuilt": "b4e357f980a8100e4cd692fbb66d32cc071084c6cbb7ace6c73052797405f5d4",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "lanes31": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 5,
+        "trials": 2,
+        "builds": 3,
+        "rejected": 0,
+        "choices": {
+          "fastest": "f1fcf2d36c58a7abc04812256cb1dfa058f4526f5806e6c7cd6659e57add0795",
+          "compact": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+          "balanced": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb"
+        },
+        "seconds": 4.516393875004724,
+        "build_seconds": 0.7827171250246465,
+        "first_improvement_seconds": 2.6933170000556856,
+        "withheld": 0,
+        "baseline": {
+          "sha": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+          "total": 261550,
+          "weighted": 261550,
+          "worst": 134020,
+          "words": 631,
+          "bytes": 11105,
+          "felts": 318
+        },
+        "validation_baseline": 583130,
+        "frontier": [
+          {
+            "sha": "f1fcf2d36c58a7abc04812256cb1dfa058f4526f5806e6c7cd6659e57add0795",
+            "total": 88568,
+            "weighted": 88568,
+            "worst": 44284,
+            "words": 967,
+            "bytes": 18261,
+            "felts": 584,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 221420,
+            "sierra_from": "96d0d7799363a487bac03912279eb2a532fd81db2692f27ae75161da67ad6c5e",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+            "total": 261550,
+            "weighted": 261550,
+            "worst": 134020,
+            "words": 631,
+            "bytes": 11105,
+            "felts": 318,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 583130,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "lanes31::subtotal",
+            "graph": "baeaa0e831dedafbe2b8b1b4c14ac5cb092e53c457ba1f1bd621f1eaf25d8cfb",
+            "functions": 37,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "lanes31::subtotal",
+            "graph": "54d328bb7ae9ce807f9165fb15d3e1b918079ce3f5d8df4fe63f7a892c19e5e7",
+            "functions": 59,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "6811838932a396324ed73af79b2f072f4a839c6de1b8534a530a815e6e81636f"
+        },
+        "rebuilt": "96d0d7799363a487bac03912279eb2a532fd81db2692f27ae75161da67ad6c5e",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "dispatch": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 5,
+        "trials": 2,
+        "builds": 3,
+        "rejected": 0,
+        "choices": {
+          "fastest": "27c2fc38559fe52a0e2d3e57b2b23bb93b90cd5232660c465baf064847b9fb3b",
+          "compact": "89b2b1485ace8a2f2e1ceb07d40611c3e547c6d88ac38615f44051fd446e75b1",
+          "balanced": "89b2b1485ace8a2f2e1ceb07d40611c3e547c6d88ac38615f44051fd446e75b1"
+        },
+        "seconds": 4.2229820410721,
+        "build_seconds": 0.7707073329947889,
+        "first_improvement_seconds": 2.59577800007537,
+        "withheld": 0,
+        "baseline": {
+          "sha": "89b2b1485ace8a2f2e1ceb07d40611c3e547c6d88ac38615f44051fd446e75b1",
+          "total": 118662,
+          "weighted": 118662,
+          "worst": 60384,
+          "words": 602,
+          "bytes": 12170,
+          "felts": 337
+        },
+        "validation_baseline": 274682,
+        "frontier": [
+          {
+            "sha": "27c2fc38559fe52a0e2d3e57b2b23bb93b90cd5232660c465baf064847b9fb3b",
+            "total": 56544,
+            "weighted": 56544,
+            "worst": 28272,
+            "words": 707,
+            "bytes": 13956,
+            "felts": 411,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 141360,
+            "sierra_from": "9e631093bffe93e2e76f4d205d156e33e0ca33e3852ea13bd54982c420fe47c7",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "89b2b1485ace8a2f2e1ceb07d40611c3e547c6d88ac38615f44051fd446e75b1",
+            "total": 118662,
+            "weighted": 118662,
+            "worst": 60384,
+            "words": 602,
+            "bytes": 12170,
+            "felts": 337,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 274682,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "dispatch::subtotal",
+            "graph": "edc6c3d5f281deb16f1909b65634281bc56f2faefc1f51dffada7a16e762841c",
+            "functions": 42,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "dispatch::subtotal",
+            "graph": "b5a2e9c5f6d5600f721e3edb4c1e4eb5327ee6e8f40ec1208028d9c8818587b8",
+            "functions": 63,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "eef53e77d6d0808f06de662fbb6a3d8a708cea2def434718ef66a7c65e671861"
+        },
+        "rebuilt": "9e631093bffe93e2e76f4d205d156e33e0ca33e3852ea13bd54982c420fe47c7",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "intermediate": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 3,
+        "trials": 3,
+        "builds": 4,
+        "rejected": 2,
+        "choices": {
+          "fastest": "b422939e8c95189cc36fe0abda2028aae49b152e196172dd7f6a90b32e069369",
+          "compact": "83fddac20979d341752350ae4ceea99492b75143fee75247810c0917429ed4d6",
+          "balanced": "83fddac20979d341752350ae4ceea99492b75143fee75247810c0917429ed4d6"
+        },
+        "seconds": 3.263443083036691,
+        "build_seconds": 0.9156750839902088,
+        "first_improvement_seconds": 2.8684695409610868,
+        "withheld": 0,
+        "baseline": {
+          "sha": "83fddac20979d341752350ae4ceea99492b75143fee75247810c0917429ed4d6",
+          "total": 49560,
+          "weighted": 49560,
+          "worst": 24780,
+          "words": 589,
+          "bytes": 10569,
+          "felts": 307
+        },
+        "validation_baseline": 74340,
+        "frontier": [
+          {
+            "sha": "b422939e8c95189cc36fe0abda2028aae49b152e196172dd7f6a90b32e069369",
+            "total": 34100,
+            "weighted": 34100,
+            "worst": 17050,
+            "words": 841,
+            "bytes": 17220,
+            "felts": 466,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 49570,
+            "sierra_from": "aeed418ff0568381f99dec52265843cce65e73b06b7ec5e78e5a7069b01d7151",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "83fddac20979d341752350ae4ceea99492b75143fee75247810c0917429ed4d6",
+            "total": 49560,
+            "weighted": 49560,
+            "worst": 24780,
+            "words": 589,
+            "bytes": 10569,
+            "felts": 307,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 74340,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "intermediate::fee",
+            "graph": "12ddd39bb421719ecb23b46e4fad3f5605ae4d52453c952f2273316dad3100db",
+            "functions": 23,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "intermediate::fee",
+            "graph": "d4a6b0b43a887393820a4f9a288d056f25393632d22c7c5911afbed4a1c2d5a6",
+            "functions": 43,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "277bc9ee39e76b08d04e3cc9b3efe92e33982c4900059dd0e1a4a6b20f084984"
+        },
+        "rebuilt": "aeed418ff0568381f99dec52265843cce65e73b06b7ec5e78e5a7069b01d7151",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "qualified": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 3,
+        "trials": 3,
+        "builds": 4,
+        "rejected": 2,
+        "choices": {
+          "fastest": "ba4eb3308431d9fdfc8f95e5886191a586d19fdf1cf1ecc5207456dff6df9c6e",
+          "compact": "139e7edb3bd9ad821668dca1a632ff6fbccc2f937525d236375e939f1354442d",
+          "balanced": "139e7edb3bd9ad821668dca1a632ff6fbccc2f937525d236375e939f1354442d"
+        },
+        "seconds": 3.2495747921057045,
+        "build_seconds": 0.9644155830610543,
+        "first_improvement_seconds": 2.8525562080321833,
+        "withheld": 0,
+        "baseline": {
+          "sha": "139e7edb3bd9ad821668dca1a632ff6fbccc2f937525d236375e939f1354442d",
+          "total": 49560,
+          "weighted": 49560,
+          "worst": 24780,
+          "words": 589,
+          "bytes": 10566,
+          "felts": 307
+        },
+        "validation_baseline": 74340,
+        "frontier": [
+          {
+            "sha": "ba4eb3308431d9fdfc8f95e5886191a586d19fdf1cf1ecc5207456dff6df9c6e",
+            "total": 34100,
+            "weighted": 34100,
+            "worst": 17050,
+            "words": 841,
+            "bytes": 17217,
+            "felts": 466,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 49570,
+            "sierra_from": "a28aa711dbd7256018e204cd582ecea7dd8d101c7c301c059172b7b342c3f594",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "139e7edb3bd9ad821668dca1a632ff6fbccc2f937525d236375e939f1354442d",
+            "total": 49560,
+            "weighted": 49560,
+            "worst": 24780,
+            "words": 589,
+            "bytes": 10566,
+            "felts": 307,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 74340,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "qualified::fee",
+            "graph": "d26ecf012762e9633220cd4e85f48364517af1b5362b7ffa5687ba4457dfbd73",
+            "functions": 23,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "qualified::fee",
+            "graph": "bf7855f6ff23fb3abaa10670c617fb110e8f398caf1bdb91c32ea097007b4d07",
+            "functions": 43,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "277bc9ee39e76b08d04e3cc9b3efe92e33982c4900059dd0e1a4a6b20f084984"
+        },
+        "rebuilt": "a28aa711dbd7256018e204cd582ecea7dd8d101c7c301c059172b7b342c3f594",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "prices": {
+      "result": {
+        "training_calls": 2,
+        "validation_calls": 3,
+        "trials": 3,
+        "builds": 4,
+        "rejected": 2,
+        "choices": {
+          "fastest": "981c0ae5bb659c213cabd9ad01807d8bd41ee7e3b7a98414ad4c36a8e33ea1f9",
+          "compact": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+          "balanced": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525"
+        },
+        "seconds": 3.4664137080544606,
+        "build_seconds": 0.9535522911464795,
+        "first_improvement_seconds": 3.0028382079908624,
+        "withheld": 0,
+        "baseline": {
+          "sha": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+          "total": 49560,
+          "weighted": 49560,
+          "worst": 24780,
+          "words": 589,
+          "bytes": 10563,
+          "felts": 307
+        },
+        "validation_baseline": 74340,
+        "frontier": [
+          {
+            "sha": "981c0ae5bb659c213cabd9ad01807d8bd41ee7e3b7a98414ad4c36a8e33ea1f9",
+            "total": 34100,
+            "weighted": 34100,
+            "worst": 17050,
+            "words": 841,
+            "bytes": 17215,
+            "felts": 466,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 49570,
+            "sierra_from": "f7b7ec45a8ed861b07488a755703af96e2aecfc0a816ced81a40f7d3d11477d1",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+            "total": 49560,
+            "weighted": 49560,
+            "worst": 24780,
+            "words": 589,
+            "bytes": 10563,
+            "felts": 307,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 74340,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "prices::fee",
+            "graph": "9a8faeb51e614793ed67f36a0822ec159ebe158a38550830879f53a4d5093c74",
+            "functions": 23,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "prices::fee",
+            "graph": "511e364ed9bb27a0c0208d3e0af313eaf3f50fb1c35a69a3e1ddc40c20b7d172",
+            "functions": 43,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "277bc9ee39e76b08d04e3cc9b3efe92e33982c4900059dd0e1a4a6b20f084984"
+        },
+        "rebuilt": "f7b7ec45a8ed861b07488a755703af96e2aecfc0a816ced81a40f7d3d11477d1",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "loan": {
+      "result": {
+        "training_calls": 3,
+        "validation_calls": 6,
+        "trials": 3,
+        "builds": 4,
+        "rejected": 2,
+        "choices": {
+          "fastest": "2ddafcd6655c0b85cfdc3614f97b49f04753e42e6e10d1be417844cc99e8fbc6",
+          "compact": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+          "balanced": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62"
+        },
+        "seconds": 4.404273958061822,
+        "build_seconds": 1.124148790142499,
+        "first_improvement_seconds": 3.3019279580330476,
+        "withheld": 0,
+        "baseline": {
+          "sha": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+          "total": 150190,
+          "weighted": 150190,
+          "worst": 77930,
+          "words": 1423,
+          "bytes": 23944,
+          "felts": 550
+        },
+        "validation_baseline": 301100,
+        "frontier": [
+          {
+            "sha": "2ddafcd6655c0b85cfdc3614f97b49f04753e42e6e10d1be417844cc99e8fbc6",
+            "total": 138480,
+            "weighted": 138480,
+            "worst": 66220,
+            "words": 1654,
+            "bytes": 31076,
+            "felts": 724,
+            "operation": "sierra",
+            "experimental": false,
+            "validation": 277680,
+            "sierra_from": "3dd9d1ca9b8c86460b8514b6820c842d27e4da222a16179ece152f96c4ea6455",
+            "arithmetic": [
+              "solver-unsat"
+            ]
+          },
+          {
+            "sha": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+            "total": 150190,
+            "weighted": 150190,
+            "worst": 77930,
+            "words": 1423,
+            "bytes": 23944,
+            "felts": 550,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 301100,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "scope": "all inputs of extracted pure kernel including arithmetic panic",
+          "original_ir": {
+            "function": "loan::ceiling",
+            "graph": "a9816bb9d6db9b20655ce3b1250416ddd9d779d37b3c7f0ed0db36574a5f78b4",
+            "functions": 23,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "target_ir": {
+            "function": "loan::ceiling",
+            "graph": "b34168bfa86e1ee839ea52d05ddaa69e08f39c04584af809db32a068edf606ac",
+            "functions": 43,
+            "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+            "omitted_plugins": []
+          },
+          "assumptions": [
+            "Cairo primitive semantics and source extraction",
+            "Scarb lowering and class construction",
+            "sufficient gas including fallback withdrawals"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "277bc9ee39e76b08d04e3cc9b3efe92e33982c4900059dd0e1a4a6b20f084984"
+        },
+        "rebuilt": "3dd9d1ca9b8c86460b8514b6820c842d27e4da222a16179ece152f96c4ea6455",
+        "arithmetic": [
+          "solver-unsat"
+        ],
+        "source_equivalence": "pure kernel under recorded assumptions",
+        "sierra": true
+      }
+    },
+    "map": {
+      "result": {
+        "training_calls": 17,
+        "validation_calls": 41,
+        "trials": 1,
+        "builds": 2,
+        "rejected": 0,
+        "choices": {
+          "fastest": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "compact": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "balanced": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e"
+        },
+        "seconds": 10.551280249957927,
+        "build_seconds": 8.15950587601401,
+        "first_improvement_seconds": 9.96951587498188,
+        "withheld": 0,
+        "baseline": {
+          "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "total": 6647697,
+          "weighted": 6647697,
+          "worst": 2612604,
+          "words": 45740,
+          "bytes": 1060974,
+          "felts": 19871
+        },
+        "validation_baseline": 22040038,
+        "frontier": [
+          {
+            "sha": "5d5f165f6e88faddad91006e31c05f72e075ccdba7367de385f42cb8ddede615",
+            "total": 6591557,
+            "weighted": 6591557,
+            "worst": 2612604,
+            "words": 46276,
+            "bytes": 1076748,
+            "felts": 20131,
+            "operation": "forward-map-read",
+            "experimental": true,
+            "validation": 21819918,
+            "sierra_from": null,
+            "arithmetic": [
+              "unresolved"
+            ]
+          },
+          {
+            "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+            "total": 6647697,
+            "weighted": 6647697,
+            "worst": 2612604,
+            "words": 45740,
+            "bytes": 1060974,
+            "felts": 19871,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 22040038,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "format": "hc-lean-evidence/v1",
+          "original": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "candidate": "5d5f165f6e88faddad91006e31c05f72e075ccdba7367de385f42cb8ddede615",
+          "recipe": "f51ca8996e95526bde3bf48dc0b6dfeaac80bb1d26297bf54dd952cfea067bce",
+          "scope": "observed frame state and rollback only",
+          "removed": 4,
+          "shapes": 3,
+          "checked": [
+            {
+              "split": "training",
+              "inputs": "e891c4a740b8610646b7b7598e55887c9ea418538c327e9b1be9ec9be2b56727",
+              "calls": 17,
+              "before": "aca387a39abb79fb2b6ff0b82c5a2513e5cde3e50e7d6ba200fa9893736739f4",
+              "after": "3c827200beb7bf74012c40e34e81ff9ac521b100237356be42aa535a898ef36f",
+              "original_reads": 59,
+              "candidate_reads": 58
+            },
+            {
+              "split": "validation",
+              "inputs": "8a19ea0fe27883d836c5c346592346091114219791bdf448a140b96b128bb8e9",
+              "calls": 41,
+              "before": "b135815184fe5dd2d1cd2e454400df2bf417da88d99313a30bbfc3df0cf14ad4",
+              "after": "552623b8de24ed429c708126420b64a10569c12dda223ecc8094998b08db5631",
+              "original_reads": 132,
+              "candidate_reads": 129
+            }
+          ],
+          "assumptions": [
+            "pinned host and supplied gas budgets",
+            "successful deterministic reads",
+            "no observation of residual gas"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "300b720c36f3fe0451e269b1b0e4457aaf7b74257b678ec3e4d85d202a4a7b4a"
+        },
+        "rebuilt": "5d5f165f6e88faddad91006e31c05f72e075ccdba7367de385f42cb8ddede615",
+        "arithmetic": [
+          "unresolved"
+        ],
+        "source_equivalence": "unresolved",
+        "sierra": false
+      }
+    },
+    "book": {
+      "result": {
+        "training_calls": 113,
+        "validation_calls": 1360,
+        "trials": 2,
+        "builds": 3,
+        "rejected": 0,
+        "choices": {
+          "fastest": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "compact": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "balanced": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2"
+        },
+        "seconds": 43.3214822919108,
+        "build_seconds": 8.961234999937005,
+        "first_improvement_seconds": 25.820208791992627,
+        "withheld": 0,
+        "baseline": {
+          "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "total": 91344790,
+          "weighted": 99601001,
+          "worst": 3275363,
+          "words": 65871,
+          "bytes": 1495585,
+          "felts": 26288
+        },
+        "validation_baseline": 2094747790,
+        "frontier": [
+          {
+            "sha": "c6537b4692584aa28eae0bf40e89e105db399d43c50a5b25105fb4af142d6341",
+            "total": 88329770,
+            "weighted": 94300471,
+            "worst": 3275363,
+            "words": 66227,
+            "bytes": 1504154,
+            "felts": 26428,
+            "operation": "reuse-bitmap",
+            "experimental": true,
+            "validation": 2065606101,
+            "sierra_from": null,
+            "arithmetic": [
+              "unresolved",
+              "unresolved"
+            ]
+          },
+          {
+            "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+            "total": 91344790,
+            "weighted": 99601001,
+            "worst": 3275363,
+            "words": 65871,
+            "bytes": 1495585,
+            "felts": 26288,
+            "operation": "baseline",
+            "experimental": false,
+            "validation": 2094747790,
+            "sierra_from": null,
+            "arithmetic": []
+          }
+        ]
+      },
+      "audit": {
+        "lean": {
+          "format": "hc-lean-evidence/v1",
+          "original": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "candidate": "c6537b4692584aa28eae0bf40e89e105db399d43c50a5b25105fb4af142d6341",
+          "recipe": "0616624d7cf413b5025a042694bc9996e49d54750151549c50272a554b15e606",
+          "scope": "observed frame state and rollback only",
+          "removed": 752,
+          "shapes": 30,
+          "checked": [
+            {
+              "split": "training",
+              "inputs": "3fd60165958e157c92936a1c6e717dfb360a84ff128c78730cb4fbc463f7bb0e",
+              "calls": 113,
+              "before": "cc15b842250bda6c05366a94e4f2b0c667c85974d5fa52e8a03744d6a0f1597b",
+              "after": "e22e8e8b400c481e60aafd7cc662dcd8971eb685c24fa39bbca00c3d22099054",
+              "original_reads": 1530,
+              "candidate_reads": 1490
+            },
+            {
+              "split": "validation",
+              "inputs": "0f6d6bfbe7302799bea9e7dddd3858978acd60b4aa55fa4b28c30bf753d930b9",
+              "calls": 1360,
+              "before": "368b7eee25609b1ee50a918df01b500766f9f9c93e09820d66551788c17c8a41",
+              "after": "3e976218a1f74e20426194de5dae44fd7d16abfa5209775c439eb2aea13f579b",
+              "original_reads": 35065,
+              "candidate_reads": 34353
+            }
+          ],
+          "assumptions": [
+            "pinned host and supplied gas budgets",
+            "successful deterministic reads",
+            "no observation of residual gas"
+          ],
+          "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+          "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+          "theorem": "6245f86b91b6b50ee78ee294f7395f3e3fa7aef944d5ad04ca6bbae0ca7e991e"
+        },
+        "rebuilt": "c6537b4692584aa28eae0bf40e89e105db399d43c50a5b25105fb4af142d6341",
+        "arithmetic": [
+          "unresolved",
+          "unresolved"
+        ],
+        "source_equivalence": "unresolved",
+        "sierra": false
+      }
+    }
+  },
+  "combined": {
+    "original": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+    "patched": "2e549a0a9ca19ddb22a254215dd96963078de31b26f97002d12c76f5d4439b98",
+    "final": "5bbf904a7a387bdd7bf71b111477fa08eea68957c4be2d5d87631d5133adca96",
+    "training": {
+      "before": {
+        "total": 91344790,
+        "weighted": 91344790,
+        "worst": 3275363,
+        "entries": {
+          "constructor": {
+            "calls": 2,
+            "panics": 0,
+            "total": 721968,
+            "worst": 360984
+          },
+          "owner": {
+            "calls": 2,
+            "panics": 0,
+            "total": 36960,
+            "worst": 18480
+          },
+          "default_provider": {
+            "calls": 2,
+            "panics": 0,
+            "total": 36960,
+            "worst": 18480
+          },
+          "get_lock_data": {
+            "calls": 8,
+            "panics": 0,
+            "total": 239008,
+            "worst": 29876
+          },
+          "get_lock": {
+            "calls": 2,
+            "panics": 0,
+            "total": 84884,
+            "worst": 42442
+          },
+          "encode_book_key": {
+            "calls": 2,
+            "panics": 0,
+            "total": 55582,
+            "worst": 27791
+          },
+          "is_opened": {
+            "calls": 4,
+            "panics": 0,
+            "total": 526148,
+            "worst": 131592
+          },
+          "open": {
+            "calls": 3,
+            "panics": 0,
+            "total": 1144071,
+            "worst": 381357
+          },
+          "get_book_key": {
+            "calls": 2,
+            "panics": 0,
+            "total": 263224,
+            "worst": 131712
+          },
+          "is_empty": {
+            "calls": 5,
+            "panics": 0,
+            "total": 257250,
+            "worst": 51452
+          },
+          "make": {
+            "calls": 11,
+            "panics": 0,
+            "total": 24907478,
+            "worst": 2953304
+          },
+          "get_highest": {
+            "calls": 10,
+            "panics": 0,
+            "total": 2504090,
+            "worst": 250409
+          },
+          "max_less_than": {
+            "calls": 7,
+            "panics": 0,
+            "total": 5264166,
+            "worst": 1117868
+          },
+          "get_depth": {
+            "calls": 12,
+            "panics": 0,
+            "total": 2431814,
+            "worst": 222822
+          },
+          "balance_of": {
+            "calls": 2,
+            "panics": 0,
+            "total": 87280,
+            "worst": 43640
+          },
+          "owner_of": {
+            "calls": 1,
+            "panics": 0,
+            "total": 32710,
+            "worst": 32710
+          },
+          "get_currency_delta": {
+            "calls": 6,
+            "panics": 0,
+            "total": 398320,
+            "worst": 66520
+          },
+          "cancel": {
+            "calls": 3,
+            "panics": 0,
+            "total": 7635006,
+            "worst": 3275363
+          },
+          "take": {
+            "calls": 9,
+            "panics": 0,
+            "total": 18545491,
+            "worst": 2563277
+          },
+          "get_order": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1788420,
+            "worst": 545094
+          },
+          "claim": {
+            "calls": 10,
+            "panics": 0,
+            "total": 23605548,
+            "worst": 2590613
+          },
+          "all_orders_of_owner": {
+            "calls": 1,
+            "panics": 0,
+            "total": 526982,
+            "worst": 526982
+          },
+          "whitelist": {
+            "calls": 1,
+            "panics": 0,
+            "total": 72360,
+            "worst": 72360
+          },
+          "is_whitelisted": {
+            "calls": 1,
+            "panics": 0,
+            "total": 26040,
+            "worst": 26040
+          },
+          "token_owed": {
+            "calls": 2,
+            "panics": 0,
+            "total": 98800,
+            "worst": 49400
+          },
+          "all_tokens_of_owner": {
+            "calls": 1,
+            "panics": 0,
+            "total": 54230,
+            "worst": 54230
+          }
+        },
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "after": {
+        "total": 59777775,
+        "weighted": 59777775,
+        "worst": 2182365,
+        "entries": {
+          "constructor": {
+            "calls": 2,
+            "panics": 0,
+            "total": 720368,
+            "worst": 360184
+          },
+          "owner": {
+            "calls": 2,
+            "panics": 0,
+            "total": 36960,
+            "worst": 18480
+          },
+          "default_provider": {
+            "calls": 2,
+            "panics": 0,
+            "total": 36960,
+            "worst": 18480
+          },
+          "get_lock_data": {
+            "calls": 8,
+            "panics": 0,
+            "total": 207568,
+            "worst": 25946
+          },
+          "get_lock": {
+            "calls": 2,
+            "panics": 0,
+            "total": 84824,
+            "worst": 42412
+          },
+          "encode_book_key": {
+            "calls": 2,
+            "panics": 0,
+            "total": 55582,
+            "worst": 27791
+          },
+          "is_opened": {
+            "calls": 4,
+            "panics": 0,
+            "total": 392372,
+            "worst": 98768
+          },
+          "open": {
+            "calls": 3,
+            "panics": 0,
+            "total": 1006779,
+            "worst": 335593
+          },
+          "get_book_key": {
+            "calls": 2,
+            "panics": 0,
+            "total": 194896,
+            "worst": 97648
+          },
+          "is_empty": {
+            "calls": 5,
+            "panics": 0,
+            "total": 255960,
+            "worst": 51212
+          },
+          "make": {
+            "calls": 11,
+            "panics": 0,
+            "total": 16849494,
+            "worst": 1662324
+          },
+          "get_highest": {
+            "calls": 10,
+            "panics": 0,
+            "total": 2030900,
+            "worst": 203090
+          },
+          "max_less_than": {
+            "calls": 7,
+            "panics": 0,
+            "total": 1697656,
+            "worst": 301968
+          },
+          "get_depth": {
+            "calls": 12,
+            "panics": 0,
+            "total": 1474430,
+            "worst": 124545
+          },
+          "balance_of": {
+            "calls": 2,
+            "panics": 0,
+            "total": 87220,
+            "worst": 43610
+          },
+          "owner_of": {
+            "calls": 1,
+            "panics": 0,
+            "total": 32710,
+            "worst": 32710
+          },
+          "get_currency_delta": {
+            "calls": 6,
+            "panics": 0,
+            "total": 397520,
+            "worst": 66320
+          },
+          "cancel": {
+            "calls": 3,
+            "panics": 0,
+            "total": 5495535,
+            "worst": 2182365
+          },
+          "take": {
+            "calls": 9,
+            "panics": 0,
+            "total": 10411437,
+            "worst": 1260750
+          },
+          "get_order": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1128583,
+            "worst": 338735
+          },
+          "claim": {
+            "calls": 10,
+            "panics": 0,
+            "total": 16549745,
+            "worst": 1817889
+          },
+          "all_orders_of_owner": {
+            "calls": 1,
+            "panics": 0,
+            "total": 378936,
+            "worst": 378936
+          },
+          "whitelist": {
+            "calls": 1,
+            "panics": 0,
+            "total": 72360,
+            "worst": 72360
+          },
+          "is_whitelisted": {
+            "calls": 1,
+            "panics": 0,
+            "total": 26040,
+            "worst": 26040
+          },
+          "token_owed": {
+            "calls": 2,
+            "panics": 0,
+            "total": 98740,
+            "worst": 49370
+          },
+          "all_tokens_of_owner": {
+            "calls": 1,
+            "panics": 0,
+            "total": 54200,
+            "worst": 54200
+          }
+        },
+        "words": 76556,
+        "bytes": 1825314,
+        "felts": 32194
+      },
+      "cheaper": 104,
+      "tied": 9,
+      "words": 76556
+    },
+    "validation": {
+      "before": {
+        "total": 2094747790,
+        "weighted": 2094747790,
+        "worst": 2966964,
+        "entries": {
+          "constructor": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1443936,
+            "worst": 360984
+          },
+          "owner": {
+            "calls": 4,
+            "panics": 0,
+            "total": 73920,
+            "worst": 18480
+          },
+          "default_provider": {
+            "calls": 4,
+            "panics": 0,
+            "total": 73920,
+            "worst": 18480
+          },
+          "get_lock_data": {
+            "calls": 8,
+            "panics": 0,
+            "total": 239008,
+            "worst": 29876
+          },
+          "get_lock": {
+            "calls": 4,
+            "panics": 0,
+            "total": 169768,
+            "worst": 42442
+          },
+          "encode_book_key": {
+            "calls": 4,
+            "panics": 0,
+            "total": 111164,
+            "worst": 27791
+          },
+          "is_opened": {
+            "calls": 8,
+            "panics": 0,
+            "total": 1052296,
+            "worst": 131592
+          },
+          "open": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1525428,
+            "worst": 381357
+          },
+          "make": {
+            "calls": 356,
+            "panics": 2,
+            "total": 643605893,
+            "worst": 2872198
+          },
+          "cancel": {
+            "calls": 61,
+            "panics": 1,
+            "total": 149190947,
+            "worst": 2966964
+          },
+          "get_depth": {
+            "calls": 117,
+            "panics": 0,
+            "total": 24086304,
+            "worst": 222822
+          },
+          "get_order": {
+            "calls": 370,
+            "panics": 0,
+            "total": 298704638,
+            "worst": 1027326
+          },
+          "is_empty": {
+            "calls": 6,
+            "panics": 0,
+            "total": 308712,
+            "worst": 51452
+          },
+          "get_highest": {
+            "calls": 20,
+            "panics": 0,
+            "total": 5008180,
+            "worst": 250409
+          },
+          "max_less_than": {
+            "calls": 19,
+            "panics": 0,
+            "total": 8302200,
+            "worst": 1034588
+          },
+          "take": {
+            "calls": 36,
+            "panics": 0,
+            "total": 66056001,
+            "worst": 2605847
+          },
+          "claim": {
+            "calls": 331,
+            "panics": 0,
+            "total": 894620915,
+            "worst": 2937445
+          },
+          "balance_of": {
+            "calls": 4,
+            "panics": 0,
+            "total": 174560,
+            "worst": 43640
+          }
+        },
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "after": {
+        "total": 1452321954,
+        "weighted": 1452321954,
+        "worst": 2184827,
+        "entries": {
+          "constructor": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1440736,
+            "worst": 360184
+          },
+          "owner": {
+            "calls": 4,
+            "panics": 0,
+            "total": 73920,
+            "worst": 18480
+          },
+          "default_provider": {
+            "calls": 4,
+            "panics": 0,
+            "total": 73920,
+            "worst": 18480
+          },
+          "get_lock_data": {
+            "calls": 8,
+            "panics": 0,
+            "total": 207568,
+            "worst": 25946
+          },
+          "get_lock": {
+            "calls": 4,
+            "panics": 0,
+            "total": 169648,
+            "worst": 42412
+          },
+          "encode_book_key": {
+            "calls": 4,
+            "panics": 0,
+            "total": 111164,
+            "worst": 27791
+          },
+          "is_opened": {
+            "calls": 8,
+            "panics": 0,
+            "total": 784744,
+            "worst": 98768
+          },
+          "open": {
+            "calls": 4,
+            "panics": 0,
+            "total": 1342372,
+            "worst": 335593
+          },
+          "make": {
+            "calls": 356,
+            "panics": 2,
+            "total": 488510691,
+            "worst": 1625874
+          },
+          "cancel": {
+            "calls": 61,
+            "panics": 1,
+            "total": 108509111,
+            "worst": 2184827
+          },
+          "get_depth": {
+            "calls": 117,
+            "panics": 0,
+            "total": 14385315,
+            "worst": 127945
+          },
+          "get_order": {
+            "calls": 370,
+            "panics": 0,
+            "total": 181311749,
+            "worst": 592087
+          },
+          "is_empty": {
+            "calls": 6,
+            "panics": 0,
+            "total": 307272,
+            "worst": 51212
+          },
+          "get_highest": {
+            "calls": 20,
+            "panics": 0,
+            "total": 4061800,
+            "worst": 203090
+          },
+          "max_less_than": {
+            "calls": 19,
+            "panics": 0,
+            "total": 3420870,
+            "worst": 301968
+          },
+          "take": {
+            "calls": 36,
+            "panics": 0,
+            "total": 38919573,
+            "worst": 1351350
+          },
+          "claim": {
+            "calls": 331,
+            "panics": 0,
+            "total": 608517061,
+            "worst": 2027774
+          },
+          "balance_of": {
+            "calls": 4,
+            "panics": 0,
+            "total": 174440,
+            "worst": 43610
+          }
+        },
+        "words": 76556,
+        "bytes": 1825314,
+        "felts": 32194
+      },
+      "cheaper": 1348,
+      "tied": 12,
+      "words": 76556
+    },
+    "proof": {
+      "scope": "observed frame state and rollback only",
+      "removed": 752,
+      "shapes": 30,
+      "checked": [
+        {
+          "split": "training",
+          "inputs": "3fd60165958e157c92936a1c6e717dfb360a84ff128c78730cb4fbc463f7bb0e",
+          "calls": 113,
+          "before": "cc15b842250bda6c05366a94e4f2b0c667c85974d5fa52e8a03744d6a0f1597b",
+          "after": "bf704048761d2cef5a4da611a60dc176256374f267ffa929adb11dee8384579a",
+          "original_reads": 1530,
+          "candidate_reads": 1490
+        },
+        {
+          "split": "validation",
+          "inputs": "0f6d6bfbe7302799bea9e7dddd3858978acd60b4aa55fa4b28c30bf753d930b9",
+          "calls": 1360,
+          "before": "368b7eee25609b1ee50a918df01b500766f9f9c93e09820d66551788c17c8a41",
+          "after": "963e29488f7bd79330f667c42f5168fb264ab9caf0967a0bd581a59df8e3d34a",
+          "original_reads": 35065,
+          "candidate_reads": 34353
+        }
+      ],
+      "assumptions": [
+        "pinned host and supplied gas budgets",
+        "successful deterministic reads",
+        "no observation of residual gas"
+      ],
+      "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+      "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+      "theorem": "6245f86b91b6b50ee78ee294f7395f3e3fa7aef944d5ad04ca6bbae0ca7e991e"
+    },
+    "class_hash": "0x019834ef3adfabc0a4fd41733ab43b96a179eabaae44f031cf228c56375195ca",
+    "sierra_entries": 67
+  },
+  "transfer": {
+    "ekubo": {
+      "training_calls": 17,
+      "validation_calls": 41,
+      "trials": 6,
+      "builds": 7,
+      "rejected": 0,
+      "choices": {
+        "fastest": "937915bb822ac54504cca2db473c3325aa47e0513904b107443dc28b6904ec6d",
+        "compact": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "balanced": "1dd1ef7de8d893e7acb846ab5184770ad348b2ae3f2d61cd3d021c14d4496709"
+      },
+      "seconds": 29.952502291998826,
+      "build_seconds": 23.535539667936973,
+      "first_improvement_seconds": 12.429550167056732,
+      "withheld": 2,
+      "baseline": {
+        "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "total": 6647697,
+        "weighted": 6647697,
+        "worst": 2612604,
+        "words": 45740,
+        "bytes": 1060974,
+        "felts": 19871
+      },
+      "validation_baseline": 22040038,
+      "frontier": [
+        {
+          "sha": "937915bb822ac54504cca2db473c3325aa47e0513904b107443dc28b6904ec6d",
+          "total": 6621914,
+          "weighted": 6621914,
+          "worst": 2590081,
+          "words": 46226,
+          "bytes": 1069640,
+          "felts": 20018,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22016428,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9d0d39c6cecc0ef46d188cf2ee7d9fd03c67d349d8854645f28b266b50295e5a",
+          "total": 6622944,
+          "weighted": 6622944,
+          "worst": 2591111,
+          "words": 46164,
+          "bytes": 1068226,
+          "felts": 19996,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22018258,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1dd1ef7de8d893e7acb846ab5184770ad348b2ae3f2d61cd3d021c14d4496709",
+          "total": 6627044,
+          "weighted": 6627044,
+          "worst": 2591951,
+          "words": 46012,
+          "bytes": 1064833,
+          "felts": 19938,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22040038,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "total": 6647697,
+          "weighted": 6647697,
+          "worst": 2612604,
+          "words": 45740,
+          "bytes": 1060974,
+          "felts": 19871,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 22040038,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "cold": {
+      "training_calls": 113,
+      "validation_calls": 1360,
+      "trials": 5,
+      "builds": 6,
+      "rejected": 0,
+      "choices": {
+        "fastest": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "compact": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "balanced": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2"
+      },
+      "seconds": 94.50139991694596,
+      "build_seconds": 15.973607709049247,
+      "first_improvement_seconds": 26.474455957999453,
+      "withheld": 4,
+      "baseline": {
+        "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "total": 91344790,
+        "weighted": 91344790,
+        "worst": 3275363,
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "validation_baseline": 2094747790,
+      "frontier": [
+        {
+          "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "total": 91344790,
+          "weighted": 91344790,
+          "worst": 3275363,
+          "words": 65871,
+          "bytes": 1495585,
+          "felts": 26288,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 2094747790,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "informed": {
+      "training_calls": 113,
+      "validation_calls": 1360,
+      "trials": 5,
+      "builds": 6,
+      "rejected": 3,
+      "choices": {
+        "fastest": "0ec7e2b86d0fcb2f88374fcdfdc2877639088c31e2559d3fa1f0d220bb1cce4b",
+        "compact": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "balanced": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2"
+      },
+      "seconds": 69.48273716610856,
+      "build_seconds": 15.516304666991346,
+      "first_improvement_seconds": 29.639628083095886,
+      "withheld": 1,
+      "baseline": {
+        "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "total": 91344790,
+        "weighted": 91344790,
+        "worst": 3275363,
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "validation_baseline": 2094747790,
+      "frontier": [
+        {
+          "sha": "0ec7e2b86d0fcb2f88374fcdfdc2877639088c31e2559d3fa1f0d220bb1cce4b",
+          "total": 91329630,
+          "weighted": 91329630,
+          "worst": 3274463,
+          "words": 65954,
+          "bytes": 1497850,
+          "felts": 26323,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 2094220330,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "total": 91344790,
+          "weighted": 91344790,
+          "worst": 3275363,
+          "words": 65871,
+          "bytes": 1495585,
+          "felts": 26288,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 2094747790,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "hints": [
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "rejected"
+      },
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "won"
+      },
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "won"
+      },
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "rejected"
+      },
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "won"
+      },
+      {
+        "rule": "branch-group",
+        "shape": "general",
+        "version": "2.22.0",
+        "result": "lost"
+      }
+    ],
+    "model": {
+      "hc": "4e4d375b98c0a7c9514a68884e37ef9eba615cdd9d070f86f33004809c7c56ba",
+      "oracle": "e7098a96f03f8ca74643905a7bfae3a5b9d257280ddcb2540bb4070ebc951559",
+      "solver": "c6a2d7cf5387b5c8352699952a3d9527351aeddc8df30284ab7fad0afde62a70",
+      "scripts": "a630e01fbd88c9ce2c46cb75355fc143b48b73c95019e69fb85d647edbb2bdca"
+    }
+  },
+  "native": {
+    "admin-native": {
+      "workspace": "cee7432b5680c9610ac53f38b73272cfb27f968e1d6f78f8778c6c325e8dec17",
+      "class_sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b",
+      "scarb": "2.22.0",
+      "foundry": "snforge 0.63.0",
+      "scenarios": {
+        "train/0000.json": {
+          "sha256": "5e1df02ef6dc7c495ddff17421272df94d621b70a393c54b016c7e869d5c4f49",
+          "calls": 6,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_delist"
+        },
+        "check/0001.json": {
+          "sha256": "bc4a2b87c3de5f0134afd124cbf8c38a69eda88665ad5ff40b5ef05a3713122b",
+          "calls": 4,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_delist_ownership"
+        },
+        "train/0002.json": {
+          "sha256": "ee327e2ba42f25ddd9f225bfc6b2cbdc41d54f80240e1a34a3117351237a40cd",
+          "calls": 4,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_set_default_provider"
+        },
+        "train/0003.json": {
+          "sha256": "ccea34d64df11d41ef20800394e5182a162c3cc5ec4063902ce74066b72b4902",
+          "calls": 2,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_set_default_provider_ownership"
+        },
+        "train/0004.json": {
+          "sha256": "fb3bc5f0cd420bdfb9bcbe6f76271de858cf6b4c113fe7046ffb6e52213173da",
+          "calls": 4,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_whitelist"
+        },
+        "check/0005.json": {
+          "sha256": "a2d2641bfdc989cdabda74db48ee615a28ca5371c00ad367839aa64e6e37c820",
+          "calls": 2,
+          "nested": 0,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_admin::test_whitelist_ownership"
+        }
+      },
+      "excluded": {},
+      "passed_without_trace": 0
+    },
+    "claims-native": {
+      "workspace": "cee7432b5680c9610ac53f38b73272cfb27f968e1d6f78f8778c6c325e8dec17",
+      "class_sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b",
+      "scarb": "2.22.0",
+      "foundry": "snforge 0.63.0",
+      "scenarios": {
+        "train/0000.json": {
+          "sha256": "53a6b4eafb28b69caddb4616c498aed6d77ce503461a8163be8b073728e399c6",
+          "calls": 19,
+          "nested": 6,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_claim::test_claim_nonexistent_order"
+        },
+        "check/0001.json": {
+          "sha256": "7ccf5da48563ef24bdc74596212987f7eb77cbca3f82a5a02f55c9ac25db4d9f",
+          "calls": 52,
+          "nested": 24,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_claim::test_claim_should_burn_with_zero_pending_order"
+        },
+        "train/0002.json": {
+          "sha256": "fb0a41fa8988e793a8c7020d7b5b09486e99d63314c3eff57e13803fcdb7a29f",
+          "calls": 55,
+          "nested": 24,
+          "origin": "Foundry native replay with original test cheatcodes",
+          "test": "clober_cairo::tests::book_manager::test_claim::test_success"
+        }
+      },
+      "excluded": {},
+      "passed_without_trace": 0
+    },
+    "rejection": "clober_cairo::tests::book_manager::test_claim::test_success call 15 make regressed from 8250961 to 8258161",
+    "combined_claims": {
+      "original": {
+        "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "gas": 70499554,
+        "calls": 72
+      },
+      "candidate": {
+        "sha": "5bbf904a7a387bdd7bf71b111477fa08eea68957c4be2d5d87631d5133adca96",
+        "gas": 61784883,
+        "calls": 72
+      }
+    }
+  }
+}

@@ -112,7 +112,8 @@ The table uses the default build without the [optional class prover](docs/spec/m
   [read a report](docs/guide/read-a-report.md), [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
   [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
-  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)
+  proposes patches that save it, [`hc explore`](docs/guide/optimize.md#search-a-trusted-cairo-package-with-hc-explore)
+  measures combinations against stateful calls, [`hc campaign`](docs/guide/campaign.md) discovers tests and compares measured candidates, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)
   lists what it can do, [`hc diff`](docs/diff.md), [`hc same`](docs/same.md) and [`hc upgrade-check`](docs/upgrade-check.md) compare
   two versions, [`hc review`](docs/guide/review-a-pull-request.md) puts their answers on one page, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md) test operations and rewrite rules
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md), [honest runs and accepted runs](docs/honest-runs.md)

@@ -228,7 +228,12 @@ that price and rounds.
 
 `--json` prints `hc-advise/v1`, and `--report FILE` writes it to a file. `result` is `complete` or `unknown`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
-`gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
+`gas-only`, `review-arithmetic` or `breaks-stored-data`. Arithmetic specializations
+for bitmaps, packed fields, bounded products and fixed-trip loops need separate
+review of their assumptions. They are excluded from the common patch. Use
+[`hc explore`](guide/optimize.md#search-a-trusted-cairo-package-with-hc-explore)
+to measure them together on a trusted project. The `together` object includes
+the `numbers` of its suggestions, `left_out` with a
 `reason` for each other one, `saving`, `builds`, `measured` and `patch`. `builds` is `true` if the compiler accepted the patch, and `null` if nobody tried it. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
 In `measured`, `l2_gas_saving` and `l1_data_saving` are what the tests showed, and `saving` is the first one without the
 price of the estimated `new_slots_saving`. `next` is one step as text, or `null`.

@@ -1,0 +1,40 @@
+--- a/crates/slh_dsa_128s/src/lanes.cairo
++++ b/crates/slh_dsa_128s/src/lanes.cairo
+@@ -319,8 +319,8 @@
+ Some(out)
+ }
+ #[inline(always)]
+-fn tail6(g:[felt252; 6],ref out:Array<u64>,v:Dv)->bool {
+-let [f0,f1,f2,f3,f4,f5]=g;
++fn tail6(g:[felt252; 5],z68:BoundedInt<0,0xffffffffffffffffffffffffff>,ref out:Array<u64>,v:Dv)->bool {
++let [f0,f1,f2,f3,f4]=g;
+ let (e0_hc,e0_l)=match fsplit(f0) { Option::Some(x)=>x,Option::None=>{ return false; } };
+ let (e1_hc,e1_l)=match fsplit(f1) { Option::Some(x)=>x,Option::None=>{ return false; } };
+ let (e2_hc,e2_l)=match fsplit(f2) { Option::Some(x)=>x,Option::None=>{ return false; } };
+@@ -371,7 +371,6 @@
+ out.append(upcast(lane));
+ let (e4_t,lane)=bd::<_,0x10000000000000000,0xffffff,0xffffffffffffffff>(e4_hc_joined_rest,v.d64);
+ out.append(upcast(lane));
+-let z68:BoundedInt<0,0xffffffffffffffffffffffffff>=match downcast(f5) { Option::Some(x)=>x,Option::None=>{ return false; } };
+ let joined=ba::<_,_,0xffffffffffffffffffffffffffffffff>(e4_t,bm::<_,_,0xffffffffffffffffffffffffff000000>(z68,BU24));
+ let (z69,z72)=bd::<_,0x10000000000000000,0xffffffffffffffff,0xffffffffffffffff>(joined,v.d64);
+ out.append(upcast(z72));
+@@ -3122,6 +3121,7 @@
+ f240,f241,f242,f243,f244,f245,f246,f247,f248,f249,f250,f251,
+ f252,f253
+ }=(*packed).unbox();
++let z68:BoundedInt<0,0xffffffffffffffffffffffffff>=match downcast(f253) { Option::Some(x)=>x,Option::None=>{ return false; } };
+ group48(ref ws,v,[[f0,f1,f2,f3,f4,f5,f6,f7],[f8,f9,f10,f11,f12,f13,f14,f15],[f16,f17,f18,f19,f20,f21,f22,f23],[f24,f25,f26,f27,f28,f29,f30,f31],[f32,f33,f34,f35,f36,f37,f38,f39]]);
+ group48(ref ws,v,[[f40,f41,f42,f43,f44,f45,f46,f47],[f48,f49,f50,f51,f52,f53,f54,f55],[f56,f57,f58,f59,f60,f61,f62,f63],[f64,f65,f66,f67,f68,f69,f70,f71],[f72,f73,f74,f75,f76,f77,f78,f79]]);
+ group48(ref ws,v,[[f80,f81,f82,f83,f84,f85,f86,f87],[f88,f89,f90,f91,f92,f93,f94,f95],[f96,f97,f98,f99,f100,f101,f102,f103],[f104,f105,f106,f107,f108,f109,f110,f111],[f112,f113,f114,f115,f116,f117,f118,f119]]);
+@@ -3130,8 +3130,8 @@
+ group48(ref ws,v,[[f200,f201,f202,f203,f204,f205,f206,f207],[f208,f209,f210,f211,f212,f213,f214,f215],[f216,f217,f218,f219,f220,f221,f222,f223],[f224,f225,f226,f227,f228,f229,f230,f231],[f232,f233,f234,f235,f236,f237,f238,f239]]);
+ let _ok=group8([f240,f241,f242,f243,f244,f245,f246,f247],ref ws,v);
+ let _k6=tail6([
+-f248,f249,f250,f251,f252,f253
+-],ref ws,v);
++f248,f249,f250,f251,f252
++],z68,ref ws,v);
+ let ws=if ws.len() == 982 { ws } else { match decode_sig_cold(sig) { Some(a)=>a, None=>{ return false; } } };
+ let (head,lanes)=match signature_head(ws.span()) { Some(v)=>v, None=>{ return false; } };
+ let SignatureHead { r0,r1,.. }=(*head).unbox();

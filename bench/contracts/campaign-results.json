@@ -1,0 +1,1394 @@
+{
+  "format": "hc-campaign-bench/v1",
+  "scarb": "2.22.0",
+  "snforge": "0.63.0",
+  "evidence": "Local runner measurements. Source equivalence unresolved. Sierra receipts cover patched BookManager classes only.",
+  "cases": {
+    "lanes62": {
+      "training_calls": 2,
+      "validation_calls": 5,
+      "trials": 2,
+      "builds": 3,
+      "rejected": 0,
+      "choices": {
+        "fastest": "0680e588355781674520daae2c023c5c1a06049b98f7c90aa66bbaf1653cd00f",
+        "compact": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+        "balanced": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082"
+      },
+      "seconds": 1.7556316669797525,
+      "build_seconds": 0.8781261669937521,
+      "first_improvement_seconds": 1.464773999992758,
+      "withheld": 0,
+      "baseline": {
+        "sha": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+        "total": 121762,
+        "weighted": 121762,
+        "worst": 61934,
+        "words": 606,
+        "bytes": 12110,
+        "felts": 333
+      },
+      "validation_baseline": 282062,
+      "frontier": [
+        {
+          "sha": "0680e588355781674520daae2c023c5c1a06049b98f7c90aa66bbaf1653cd00f",
+          "total": 56544,
+          "weighted": 56544,
+          "worst": 28272,
+          "words": 707,
+          "bytes": 14007,
+          "felts": 411,
+          "operation": "packed-felt252",
+          "experimental": false,
+          "validation": 141360,
+          "sierra_from": null,
+          "arithmetic": [
+            "solver-unsat"
+          ]
+        },
+        {
+          "sha": "68dd54fb95e8ed9ebc909fd32ef4c861be743d13d8d59428180648abf574e082",
+          "total": 121762,
+          "weighted": 121762,
+          "worst": 61934,
+          "words": 606,
+          "bytes": 12110,
+          "felts": 333,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 282062,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "lanes43": {
+      "training_calls": 2,
+      "validation_calls": 5,
+      "trials": 2,
+      "builds": 3,
+      "rejected": 0,
+      "choices": {
+        "fastest": "b4e357f980a8100e4cd692fbb66d32cc071084c6cbb7ace6c73052797405f5d4",
+        "compact": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+        "balanced": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572"
+      },
+      "seconds": 1.5681157909566537,
+      "build_seconds": 0.7630188738694414,
+      "first_improvement_seconds": 1.2744207079522312,
+      "withheld": 0,
+      "baseline": {
+        "sha": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+        "total": 147494,
+        "weighted": 147494,
+        "worst": 74800,
+        "words": 606,
+        "bytes": 12100,
+        "felts": 333
+      },
+      "validation_baseline": 344286,
+      "frontier": [
+        {
+          "sha": "b4e357f980a8100e4cd692fbb66d32cc071084c6cbb7ace6c73052797405f5d4",
+          "total": 64550,
+          "weighted": 64550,
+          "worst": 32275,
+          "words": 772,
+          "bytes": 15041,
+          "felts": 453,
+          "operation": "packed-felt252",
+          "experimental": false,
+          "validation": 161375,
+          "sierra_from": null,
+          "arithmetic": [
+            "solver-unsat"
+          ]
+        },
+        {
+          "sha": "533ea8ea1bceef20e4d60947a9425bd5f380cec0b2bc0a7400ee2afa820e1572",
+          "total": 147494,
+          "weighted": 147494,
+          "worst": 74800,
+          "words": 606,
+          "bytes": 12100,
+          "felts": 333,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 344286,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "lanes31": {
+      "training_calls": 2,
+      "validation_calls": 5,
+      "trials": 2,
+      "builds": 3,
+      "rejected": 0,
+      "choices": {
+        "fastest": "96d0d7799363a487bac03912279eb2a532fd81db2692f27ae75161da67ad6c5e",
+        "compact": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+        "balanced": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb"
+      },
+      "seconds": 1.5853171249618754,
+      "build_seconds": 0.7724632910685614,
+      "first_improvement_seconds": 1.262688749935478,
+      "withheld": 0,
+      "baseline": {
+        "sha": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+        "total": 261550,
+        "weighted": 261550,
+        "worst": 134020,
+        "words": 631,
+        "bytes": 11105,
+        "felts": 318
+      },
+      "validation_baseline": 583130,
+      "frontier": [
+        {
+          "sha": "96d0d7799363a487bac03912279eb2a532fd81db2692f27ae75161da67ad6c5e",
+          "total": 88568,
+          "weighted": 88568,
+          "worst": 44284,
+          "words": 967,
+          "bytes": 18313,
+          "felts": 584,
+          "operation": "packed-felt252",
+          "experimental": false,
+          "validation": 221420,
+          "sierra_from": null,
+          "arithmetic": [
+            "solver-unsat"
+          ]
+        },
+        {
+          "sha": "2388f31babef3efb8caf41ed37402f39088f8bc6ebf7104177de2f5b1482eccb",
+          "total": 261550,
+          "weighted": 261550,
+          "worst": 134020,
+          "words": 631,
+          "bytes": 11105,
+          "felts": 318,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 583130,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "prices": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 3,
+      "builds": 4,
+      "rejected": 2,
+      "choices": {
+        "fastest": "f7b7ec45a8ed861b07488a755703af96e2aecfc0a816ced81a40f7d3d11477d1",
+        "compact": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+        "balanced": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525"
+      },
+      "seconds": 1.8043572079623118,
+      "build_seconds": 0.9572355420095846,
+      "first_improvement_seconds": 1.7436788330087438,
+      "withheld": 0,
+      "baseline": {
+        "sha": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+        "total": 49560,
+        "weighted": 49560,
+        "worst": 24780,
+        "words": 589,
+        "bytes": 10563,
+        "felts": 307
+      },
+      "validation_baseline": 74340,
+      "frontier": [
+        {
+          "sha": "f7b7ec45a8ed861b07488a755703af96e2aecfc0a816ced81a40f7d3d11477d1",
+          "total": 34540,
+          "weighted": 34540,
+          "worst": 17270,
+          "words": 902,
+          "bytes": 14905,
+          "felts": 411,
+          "operation": "fixed-cold",
+          "experimental": false,
+          "validation": 50230,
+          "sierra_from": null,
+          "arithmetic": [
+            "solver-unsat"
+          ]
+        },
+        {
+          "sha": "597985e60ca78c62707329bb342f056be220268a79fddec85a6f842b305f8525",
+          "total": 49560,
+          "weighted": 49560,
+          "worst": 24780,
+          "words": 589,
+          "bytes": 10563,
+          "felts": 307,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 74340,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "loan": {
+      "training_calls": 3,
+      "validation_calls": 6,
+      "trials": 3,
+      "builds": 4,
+      "rejected": 2,
+      "choices": {
+        "fastest": "3dd9d1ca9b8c86460b8514b6820c842d27e4da222a16179ece152f96c4ea6455",
+        "compact": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+        "balanced": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62"
+      },
+      "seconds": 2.137755291070789,
+      "build_seconds": 1.0152579591376707,
+      "first_improvement_seconds": 2.0084552080370486,
+      "withheld": 0,
+      "baseline": {
+        "sha": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+        "total": 150190,
+        "weighted": 150190,
+        "worst": 77930,
+        "words": 1423,
+        "bytes": 23944,
+        "felts": 550
+      },
+      "validation_baseline": 301100,
+      "frontier": [
+        {
+          "sha": "3dd9d1ca9b8c86460b8514b6820c842d27e4da222a16179ece152f96c4ea6455",
+          "total": 143740,
+          "weighted": 143740,
+          "worst": 71480,
+          "words": 1787,
+          "bytes": 29764,
+          "felts": 685,
+          "operation": "fixed-cold",
+          "experimental": false,
+          "validation": 288200,
+          "sierra_from": null,
+          "arithmetic": [
+            "solver-unsat"
+          ]
+        },
+        {
+          "sha": "4b0d4e8458f1e913517513d5804e9a85e7f264ef4e2c6fe38a8f5d5636d4ff62",
+          "total": 150190,
+          "weighted": 150190,
+          "worst": 77930,
+          "words": 1423,
+          "bytes": 23944,
+          "felts": 550,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 301100,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "reserve": {
+      "training_calls": 2,
+      "validation_calls": 4,
+      "trials": 5,
+      "builds": 6,
+      "rejected": 2,
+      "choices": {
+        "fastest": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797",
+        "compact": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797",
+        "balanced": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797"
+      },
+      "seconds": 1.7556399999884889,
+      "build_seconds": 1.3054880840936676,
+      "first_improvement_seconds": 0.8450859159929678,
+      "withheld": 0,
+      "baseline": {
+        "sha": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797",
+        "total": 55220,
+        "weighted": 55220,
+        "worst": 36710,
+        "words": 772,
+        "bytes": 14488,
+        "felts": 343
+      },
+      "validation_baseline": 127440,
+      "frontier": [
+        {
+          "sha": "8b5c994d3b393ce90aeff902edb55af01af60becb10110c7a1541e70821ccc9f",
+          "total": 37090,
+          "weighted": 37090,
+          "worst": 18580,
+          "words": 679,
+          "bytes": 13175,
+          "felts": 315,
+          "operation": "adjacent-read",
+          "experimental": true,
+          "validation": 109310,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "a92a7a36868aebe9170ab10738c72e538e158658696276e5ea29543a0c99c797",
+          "total": 55220,
+          "weighted": 55220,
+          "worst": 36710,
+          "words": 772,
+          "bytes": 14488,
+          "felts": 343,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 127440,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "fold": {
+      "training_calls": 1,
+      "validation_calls": 1,
+      "trials": 5,
+      "builds": 6,
+      "rejected": 0,
+      "choices": {
+        "fastest": "90a6337e258d23e78cceef8a601a476db91c245771f50279508b7949d857f690",
+        "compact": "8d761d11f238273c243d7ae66da13a4380ee67056e0336228667a20a4286d780",
+        "balanced": "f4145b2b56b3d2b5c576185c32977bcd9ef7652c79698309971939f3eabb17b2"
+      },
+      "seconds": 1.8995327500160784,
+      "build_seconds": 1.3942463750718161,
+      "first_improvement_seconds": 0.8151303329505026,
+      "withheld": 0,
+      "baseline": {
+        "sha": "8d761d11f238273c243d7ae66da13a4380ee67056e0336228667a20a4286d780",
+        "total": 358580,
+        "weighted": 358580,
+        "worst": 358580,
+        "words": 246,
+        "bytes": 7281,
+        "felts": 211
+      },
+      "validation_baseline": 399680,
+      "frontier": [
+        {
+          "sha": "90a6337e258d23e78cceef8a601a476db91c245771f50279508b7949d857f690",
+          "total": 64280,
+          "weighted": 64280,
+          "worst": 64280,
+          "words": 571,
+          "bytes": 19354,
+          "felts": 580,
+          "operation": "felt-sum",
+          "experimental": false,
+          "validation": 105380,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "3089d2d639dfb2e9600d17007d27c28d6644643ee37ffd853c6ead9fded1c605",
+          "total": 67160,
+          "weighted": 67160,
+          "worst": 67160,
+          "words": 443,
+          "bytes": 12938,
+          "felts": 366,
+          "operation": "felt-sum",
+          "experimental": false,
+          "validation": 108260,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "cb15543bdc12b01a5820bb2e9b83c3d8f0445afa78af1f030808d38ba8f1340b",
+          "total": 72920,
+          "weighted": 72920,
+          "worst": 72920,
+          "words": 379,
+          "bytes": 10631,
+          "felts": 282,
+          "operation": "felt-sum",
+          "experimental": false,
+          "validation": 114020,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "f4145b2b56b3d2b5c576185c32977bcd9ef7652c79698309971939f3eabb17b2",
+          "total": 84440,
+          "weighted": 84440,
+          "worst": 84440,
+          "words": 347,
+          "bytes": 9596,
+          "felts": 258,
+          "operation": "felt-sum",
+          "experimental": false,
+          "validation": 108260,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "ab96af8f8a1318bcaf3d847a68f9fbc000f5055bf4c93ef79664d19f56598fda",
+          "total": 107480,
+          "weighted": 107480,
+          "worst": 107480,
+          "words": 331,
+          "bytes": 9110,
+          "felts": 251,
+          "operation": "felt-sum",
+          "experimental": false,
+          "validation": 124820,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "8d761d11f238273c243d7ae66da13a4380ee67056e0336228667a20a4286d780",
+          "total": 358580,
+          "weighted": 358580,
+          "worst": 358580,
+          "words": 246,
+          "bytes": 7281,
+          "felts": 211,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 399680,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "serialization": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 1,
+      "builds": 2,
+      "rejected": 0,
+      "choices": {
+        "fastest": "58db3fbaf431d0593f73285836372ad25fada0064eea05ed3638f694832a7201",
+        "compact": "58db3fbaf431d0593f73285836372ad25fada0064eea05ed3638f694832a7201",
+        "balanced": "58db3fbaf431d0593f73285836372ad25fada0064eea05ed3638f694832a7201"
+      },
+      "seconds": 2.2206379170529544,
+      "build_seconds": 0.8557456251000986,
+      "first_improvement_seconds": 1.903706542099826,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 573640,
+        "weighted": 573640,
+        "worst": 286820,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 860460,
+      "frontier": [
+        {
+          "sha": "58db3fbaf431d0593f73285836372ad25fada0064eea05ed3638f694832a7201",
+          "total": 156480,
+          "weighted": 156480,
+          "worst": 78240,
+          "words": 5682,
+          "bytes": 131341,
+          "felts": 2825,
+          "operation": "big-endian-bytes",
+          "experimental": false,
+          "validation": 234720,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "hashes": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 7,
+      "builds": 6,
+      "rejected": 0,
+      "choices": {
+        "fastest": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "compact": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+        "balanced": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71"
+      },
+      "seconds": 6.435529208974913,
+      "build_seconds": 1.8937951670959592,
+      "first_improvement_seconds": 4.89764445903711,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 10051286,
+        "weighted": 10051286,
+        "worst": 8308953,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 8290829,
+      "frontier": [
+        {
+          "sha": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+          "total": 3452260,
+          "weighted": 3452260,
+          "worst": 2868060,
+          "words": 5904,
+          "bytes": 117153,
+          "felts": 2428,
+          "operation": "unpack-digest",
+          "experimental": false,
+          "validation": 2663370,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+          "total": 3633800,
+          "weighted": 3633800,
+          "worst": 2958830,
+          "words": 3673,
+          "bytes": 80868,
+          "felts": 1689,
+          "operation": "pack-hash-lanes",
+          "experimental": false,
+          "validation": 2935680,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+          "total": 10051286,
+          "weighted": 10051286,
+          "worst": 8308953,
+          "words": 3599,
+          "bytes": 78242,
+          "felts": 1614,
+          "operation": "constant-keccak",
+          "experimental": false,
+          "validation": 8290829,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "ekubo": {
+      "training_calls": 17,
+      "validation_calls": 41,
+      "trials": 6,
+      "builds": 7,
+      "rejected": 0,
+      "choices": {
+        "fastest": "937915bb822ac54504cca2db473c3325aa47e0513904b107443dc28b6904ec6d",
+        "compact": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "balanced": "1dd1ef7de8d893e7acb846ab5184770ad348b2ae3f2d61cd3d021c14d4496709"
+      },
+      "seconds": 129.60133133397903,
+      "build_seconds": 27.07546779187396,
+      "first_improvement_seconds": 39.859557708958164,
+      "withheld": 2,
+      "baseline": {
+        "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+        "total": 6647697,
+        "weighted": 6647697,
+        "worst": 2612604,
+        "words": 45740,
+        "bytes": 1060974,
+        "felts": 19871
+      },
+      "validation_baseline": 22040038,
+      "frontier": [
+        {
+          "sha": "937915bb822ac54504cca2db473c3325aa47e0513904b107443dc28b6904ec6d",
+          "total": 6621914,
+          "weighted": 6621914,
+          "worst": 2590081,
+          "words": 46226,
+          "bytes": 1069640,
+          "felts": 20018,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22016428,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9d0d39c6cecc0ef46d188cf2ee7d9fd03c67d349d8854645f28b266b50295e5a",
+          "total": 6622944,
+          "weighted": 6622944,
+          "worst": 2591111,
+          "words": 46164,
+          "bytes": 1068226,
+          "felts": 19996,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22018258,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1dd1ef7de8d893e7acb846ab5184770ad348b2ae3f2d61cd3d021c14d4496709",
+          "total": 6627044,
+          "weighted": 6627044,
+          "worst": 2591951,
+          "words": 46012,
+          "bytes": 1064833,
+          "felts": 19938,
+          "operation": "branch-group",
+          "experimental": false,
+          "validation": 22040038,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+          "total": 6647697,
+          "weighted": 6647697,
+          "worst": 2612604,
+          "words": 45740,
+          "bytes": 1060974,
+          "felts": 19871,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 22040038,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "book-fast": {
+      "training_calls": 113,
+      "validation_calls": 1360,
+      "trials": 8,
+      "builds": 0,
+      "rejected": 0,
+      "choices": {
+        "fastest": "9997b7805dc4e46562bf4c7d0643d2ad9b2407fe6c15fa37cf13d47e2a7e907b",
+        "compact": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "balanced": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2"
+      },
+      "seconds": 51.81317824998405,
+      "build_seconds": 0,
+      "first_improvement_seconds": 17.948326708981767,
+      "withheld": 0,
+      "baseline": {
+        "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "total": 91344790,
+        "weighted": 99601001,
+        "worst": 3275363,
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "validation_baseline": 2094747790,
+      "frontier": [
+        {
+          "sha": "9997b7805dc4e46562bf4c7d0643d2ad9b2407fe6c15fa37cf13d47e2a7e907b",
+          "total": 63952336,
+          "weighted": 71124523,
+          "worst": 2300568,
+          "words": 67172,
+          "bytes": 1535289,
+          "felts": 27230,
+          "operation": "sierra",
+          "experimental": false,
+          "validation": 1603049331,
+          "sierra_from": "a78852a8b2e5b0231b7f56238e627b56bac930b289589b6d3a0d0e20bd28d712",
+          "arithmetic": [
+            "solver-unsat",
+            "unresolved",
+            "solver-unsat",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "total": 91344790,
+          "weighted": 99601001,
+          "worst": 3275363,
+          "words": 65871,
+          "bytes": 1495585,
+          "felts": 26288,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 2094747790,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ],
+      "verified_entries": 67,
+      "weights": {
+        "make": 2,
+        "claim": 1,
+        "cancel": 1,
+        "take": 1
+      },
+      "cache_hits": {
+        "build": 9,
+        "execution": 4
+      },
+      "storage": {
+        "baseline_storage": {
+          "writes": 778,
+          "reads": 1530,
+          "barriers": 144,
+          "repeated": 283,
+          "adjacent_successes": 4,
+          "make": {
+            "barriers": 55,
+            "reads": 397,
+            "repeated": 111,
+            "writes": 311
+          },
+          "claim": {
+            "barriers": 39,
+            "reads": 411,
+            "repeated": 48,
+            "writes": 238
+          }
+        },
+        "validation_storage": {
+          "writes": 17460,
+          "reads": 35065,
+          "barriers": 3425,
+          "repeated": 6141,
+          "adjacent_successes": 74,
+          "make": {
+            "barriers": 1772,
+            "reads": 11098,
+            "repeated": 2888,
+            "writes": 8260
+          },
+          "claim": {
+            "barriers": 1311,
+            "reads": 14932,
+            "repeated": 1617,
+            "writes": 7564
+          }
+        }
+      }
+    },
+    "book-compact": {
+      "training_calls": 113,
+      "validation_calls": 1360,
+      "trials": 3,
+      "builds": 0,
+      "rejected": 0,
+      "choices": {
+        "fastest": "ec3c244c89d280202a811599baf1c9d610f80e0125a880659785449a38c7d611",
+        "compact": "ec3c244c89d280202a811599baf1c9d610f80e0125a880659785449a38c7d611",
+        "balanced": "ec3c244c89d280202a811599baf1c9d610f80e0125a880659785449a38c7d611"
+      },
+      "seconds": 23.457425666972995,
+      "build_seconds": 0,
+      "first_improvement_seconds": 0.7038135840557516,
+      "withheld": 0,
+      "baseline": {
+        "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+        "total": 91344790,
+        "weighted": 99601001,
+        "worst": 3275363,
+        "words": 65871,
+        "bytes": 1495585,
+        "felts": 26288
+      },
+      "validation_baseline": 2094747790,
+      "frontier": [
+        {
+          "sha": "ec3c244c89d280202a811599baf1c9d610f80e0125a880659785449a38c7d611",
+          "total": 64093464,
+          "weighted": 71275359,
+          "worst": 2305422,
+          "words": 64517,
+          "bytes": 1502585,
+          "felts": 26474,
+          "operation": "sierra",
+          "experimental": false,
+          "validation": 1605761981,
+          "sierra_from": "5d3372619f61134c10996b19b05cb2e3aefc8325bd9820b4afe5504b80a3b712",
+          "arithmetic": [
+            "solver-unsat",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+          "total": 91344790,
+          "weighted": 99601001,
+          "worst": 3275363,
+          "words": 65871,
+          "bytes": 1495585,
+          "felts": 26288,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 2094747790,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ],
+      "verified_entries": 67,
+      "weights": {
+        "make": 2,
+        "claim": 1,
+        "cancel": 1,
+        "take": 1
+      },
+      "cache_hits": {
+        "build": 4,
+        "execution": 7
+      },
+      "storage": {
+        "baseline_storage": {
+          "writes": 778,
+          "reads": 1530,
+          "barriers": 144,
+          "repeated": 283,
+          "adjacent_successes": 4,
+          "make": {
+            "barriers": 55,
+            "reads": 397,
+            "repeated": 111,
+            "writes": 311
+          },
+          "claim": {
+            "barriers": 39,
+            "reads": 411,
+            "repeated": 48,
+            "writes": 238
+          }
+        },
+        "validation_storage": {
+          "writes": 17460,
+          "reads": 35065,
+          "barriers": 3425,
+          "repeated": 6141,
+          "adjacent_successes": 74,
+          "make": {
+            "barriers": 1772,
+            "reads": 11098,
+            "repeated": 2888,
+            "writes": 8260
+          },
+          "claim": {
+            "barriers": 1311,
+            "reads": 14932,
+            "repeated": 1617,
+            "writes": 7564
+          }
+        }
+      }
+    }
+  },
+  "discovery": {
+    "vault": {
+      "captured": 2,
+      "excluded": 0,
+      "control": {
+        "calls": 6,
+        "delta": 0
+      }
+    },
+    "sum": {
+      "captured": 2,
+      "excluded": 0,
+      "control": {
+        "calls": 6,
+        "delta": 0
+      }
+    },
+    "admin": {
+      "captured": 2,
+      "excluded": 4,
+      "control": {
+        "calls": 22,
+        "delta": 0
+      }
+    },
+    "claim": {
+      "captured": 0,
+      "excluded": 3,
+      "control": {
+        "calls": 56,
+        "delta": 0
+      }
+    }
+  },
+  "transfer": {
+    "lesson": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 7,
+      "builds": 8,
+      "rejected": 0,
+      "choices": {
+        "fastest": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "compact": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+        "balanced": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71"
+      },
+      "seconds": 7.131899291998707,
+      "build_seconds": 2.5464074161136523,
+      "first_improvement_seconds": 5.596065833000466,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 10051286,
+        "weighted": 10051286,
+        "worst": 8308953,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 8290829,
+      "frontier": [
+        {
+          "sha": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+          "total": 3452260,
+          "weighted": 3452260,
+          "worst": 2868060,
+          "words": 5904,
+          "bytes": 117153,
+          "felts": 2428,
+          "operation": "unpack-digest",
+          "experimental": false,
+          "validation": 2663370,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+          "total": 3633800,
+          "weighted": 3633800,
+          "worst": 2958830,
+          "words": 3673,
+          "bytes": 80868,
+          "felts": 1689,
+          "operation": "pack-hash-lanes",
+          "experimental": false,
+          "validation": 2935680,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+          "total": 10051286,
+          "weighted": 10051286,
+          "worst": 8308953,
+          "words": 3599,
+          "bytes": 78242,
+          "felts": 1614,
+          "operation": "constant-keccak",
+          "experimental": false,
+          "validation": 8290829,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "cold-target": {
+      "training_calls": 2,
+      "validation_calls": 4,
+      "trials": 1,
+      "builds": 2,
+      "rejected": 0,
+      "choices": {
+        "fastest": "72320f36da18164cc7aff0f7222dc53660f66aa4f09b8bca867d80578e8eff71",
+        "compact": "72320f36da18164cc7aff0f7222dc53660f66aa4f09b8bca867d80578e8eff71",
+        "balanced": "72320f36da18164cc7aff0f7222dc53660f66aa4f09b8bca867d80578e8eff71"
+      },
+      "seconds": 2.903864625026472,
+      "build_seconds": 0.8592061249073595,
+      "first_improvement_seconds": null,
+      "withheld": 0,
+      "baseline": {
+        "sha": "7c374fc97a2cd0a2099e2b9802fe564290cad10e246091fbb1a70f70af2ac5a8",
+        "total": 9992096,
+        "weighted": 9992096,
+        "worst": 8289223,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 11487382,
+      "frontier": [
+        {
+          "sha": "72320f36da18164cc7aff0f7222dc53660f66aa4f09b8bca867d80578e8eff71",
+          "total": 9992096,
+          "weighted": 9992096,
+          "worst": 8289223,
+          "words": 5682,
+          "bytes": 131341,
+          "felts": 2825,
+          "operation": "big-endian-bytes",
+          "experimental": false,
+          "validation": 11487382,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "informed-target": {
+      "training_calls": 2,
+      "validation_calls": 4,
+      "trials": 1,
+      "builds": 2,
+      "rejected": 0,
+      "choices": {
+        "fastest": "91897bcbd4a8e5b256f2f71608d936ba364f2641ecec6a207f616673d9183982",
+        "compact": "7c374fc97a2cd0a2099e2b9802fe564290cad10e246091fbb1a70f70af2ac5a8",
+        "balanced": "7c374fc97a2cd0a2099e2b9802fe564290cad10e246091fbb1a70f70af2ac5a8"
+      },
+      "seconds": 2.8421218750299886,
+      "build_seconds": 0.9316685820231214,
+      "first_improvement_seconds": 2.3992522089974955,
+      "withheld": 0,
+      "baseline": {
+        "sha": "7c374fc97a2cd0a2099e2b9802fe564290cad10e246091fbb1a70f70af2ac5a8",
+        "total": 9992096,
+        "weighted": 9992096,
+        "worst": 8289223,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 11487382,
+      "frontier": [
+        {
+          "sha": "91897bcbd4a8e5b256f2f71608d936ba364f2641ecec6a207f616673d9183982",
+          "total": 3569330,
+          "weighted": 3569330,
+          "worst": 2937340,
+          "words": 6678,
+          "bytes": 151522,
+          "felts": 3183,
+          "operation": "pack-hash-lanes",
+          "experimental": false,
+          "validation": 3987010,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "7c374fc97a2cd0a2099e2b9802fe564290cad10e246091fbb1a70f70af2ac5a8",
+          "total": 9992096,
+          "weighted": 9992096,
+          "worst": 8289223,
+          "words": 6604,
+          "bytes": 149229,
+          "felts": 3151,
+          "operation": "baseline",
+          "experimental": false,
+          "validation": 11487382,
+          "sierra_from": null,
+          "arithmetic": []
+        }
+      ]
+    },
+    "step1": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 7,
+      "builds": 5,
+      "rejected": 0,
+      "choices": {
+        "fastest": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "compact": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+        "balanced": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71"
+      },
+      "seconds": 4.411993292043917,
+      "build_seconds": 1.6495513342088088,
+      "first_improvement_seconds": 2.883034917060286,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 10051286,
+        "weighted": 10051286,
+        "worst": 8308953,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 8290829,
+      "frontier": [
+        {
+          "sha": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+          "total": 3452260,
+          "weighted": 3452260,
+          "worst": 2868060,
+          "words": 5904,
+          "bytes": 117153,
+          "felts": 2428,
+          "operation": "unpack-digest",
+          "experimental": false,
+          "validation": 2663370,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+          "total": 3633800,
+          "weighted": 3633800,
+          "worst": 2958830,
+          "words": 3673,
+          "bytes": 80868,
+          "felts": 1689,
+          "operation": "pack-hash-lanes",
+          "experimental": false,
+          "validation": 2935680,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+          "total": 10051286,
+          "weighted": 10051286,
+          "worst": 8308953,
+          "words": 3599,
+          "bytes": 78242,
+          "felts": 1614,
+          "operation": "constant-keccak",
+          "experimental": false,
+          "validation": 8290829,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "step2": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 7,
+      "builds": 0,
+      "rejected": 0,
+      "choices": {
+        "fastest": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "compact": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+        "balanced": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71"
+      },
+      "seconds": 0.06151749996934086,
+      "build_seconds": 0,
+      "first_improvement_seconds": 0.05583254201337695,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 10051286,
+        "weighted": 10051286,
+        "worst": 8308953,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 8290829,
+      "frontier": [
+        {
+          "sha": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+          "total": 3452260,
+          "weighted": 3452260,
+          "worst": 2868060,
+          "words": 5904,
+          "bytes": 117153,
+          "felts": 2428,
+          "operation": "unpack-digest",
+          "experimental": false,
+          "validation": 2663370,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+          "total": 3633800,
+          "weighted": 3633800,
+          "worst": 2958830,
+          "words": 3673,
+          "bytes": 80868,
+          "felts": 1689,
+          "operation": "pack-hash-lanes",
+          "experimental": false,
+          "validation": 2935680,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "1a96414c73452dd0f2903d69288c3166467d58599fb5512cd3248d4f62f743a9",
+          "total": 10051286,
+          "weighted": 10051286,
+          "worst": 8308953,
+          "words": 3599,
+          "bytes": 78242,
+          "felts": 1614,
+          "operation": "constant-keccak",
+          "experimental": false,
+          "validation": 8290829,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        }
+      ]
+    },
+    "ablated": {
+      "training_calls": 2,
+      "validation_calls": 3,
+      "trials": 6,
+      "builds": 4,
+      "rejected": 0,
+      "choices": {
+        "fastest": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+        "compact": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+        "balanced": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71"
+      },
+      "seconds": 3.0619525419315323,
+      "build_seconds": 1.4123861249536276,
+      "first_improvement_seconds": 0.04888412496075034,
+      "withheld": 0,
+      "baseline": {
+        "sha": "aeedb5a32bf7a8889660274ed6d2d2b75a375f169533828e966b5db890dceee1",
+        "total": 10051286,
+        "weighted": 10051286,
+        "worst": 8308953,
+        "words": 6604,
+        "bytes": 149229,
+        "felts": 3151
+      },
+      "validation_baseline": 8290829,
+      "frontier": [
+        {
+          "sha": "5f9009689c4281c117346a8e9b6d11d331e07895d025cad1473e6349882993fb",
+          "total": 3452260,
+          "weighted": 3452260,
+          "worst": 2868060,
+          "words": 5904,
+          "bytes": 117153,
+          "felts": 2428,
+          "operation": "recipe",
+          "experimental": false,
+          "validation": 2663370,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        },
+        {
+          "sha": "9fad5b80659edddf0999f0e8f2ae95c288a3c28e78b54b248a8342aedf88af71",
+          "total": 3633800,
+          "weighted": 3633800,
+          "worst": 2958830,
+          "words": 3673,
+          "bytes": 80868,
+          "felts": 1689,
+          "operation": "omit",
+          "experimental": false,
+          "validation": 2935680,
+          "sierra_from": null,
+          "arithmetic": [
+            "unresolved",
+            "unresolved",
+            "unresolved",
+            "unresolved"
+          ]
+        }
+      ]
+    }
+  },
+  "cache": {
+    "build": {
+      "records": 12,
+      "compressed_bytes": 408582
+    },
+    "execution": {
+      "records": 17,
+      "compressed_bytes": 18577
+    }
+  }
+}

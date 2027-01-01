@@ -1,0 +1,438 @@
+"""Copy trusted workspaces, build through Scarb, replay with stock class compilation."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from collections import Counter
+from pathlib import Path
+
+from history import atomic, digest, require
+
+SCARB = os.getenv("HC_SCARB", "scarb")
+HC = os.getenv("HC", "hc")
+ORACLE = os.getenv("HC_ORACLE", "hc-oracle")
+RUNNER = os.getenv("O2_RUN", "o2-run")
+SKIP = {
+    ".git",
+    "target",
+    ".snfoundry_cache",
+    "snfoundry_trace",
+    "node_modules",
+    "__pycache__",
+    ".ruff_cache",
+}
+
+
+def run(*argv, cwd=None, timeout=300):
+    result = subprocess.run(
+        argv, cwd=cwd, capture_output=True, timeout=timeout, check=False
+    )
+    if result.returncode:
+        log = (result.stdout + b"\n" + result.stderr).decode(errors="replace")
+        msg = next(
+            (s for s in log.splitlines() if s.lower().startswith("error")), log[-800:]
+        )
+        raise ValueError(f"{Path(argv[0]).name} failed: {msg[:800]}")
+    return result.stdout
+
+
+def identity(tool):
+    path = shutil.which(tool)
+    require(path, f"missing {tool}")
+    return digest(Path(path).read_bytes())
+
+
+def files(root):
+    for parent, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)
+        for n in sorted(names):
+            p = Path(parent) / n
+            if p.is_file():
+                yield p
+
+
+def contents(root):
+    return digest(
+        [(str(p.relative_to(root)), digest(p.read_bytes())) for p in files(root)]
+    )
+
+
+def copy(root, dest):
+    require(not dest.resolve().is_relative_to(root.resolve()), "output inside project")
+    shutil.copytree(root, dest, ignore=lambda _, names: SKIP.intersection(names))
+
+
+class Project:
+    def __init__(self, root, member=None, offline=True):
+        root = root.resolve()
+        self.root = root
+        self.meta = json.loads(
+            run(
+                SCARB,
+                "--quiet",
+                *(["--offline"] if offline else []),
+                "metadata",
+                "--format-version",
+                "1",
+                cwd=root,
+            )
+        )
+        ws = self.meta["workspace"]
+        require(Path(ws["root"]).resolve() == root.resolve(), "use the workspace root")
+        members = {
+            p["name"]: p for p in self.meta["packages"] if p["id"] in ws["members"]
+        }
+        if not member and len(members) == 1:
+            member = next(iter(members))
+        require(member in members, "select --member from " + ", ".join(sorted(members)))
+        self.name = member
+        self.member = Path(members[member]["root"])
+        require(self.member.is_relative_to(root), "member outside copied workspace")
+        deps = []
+        for p in self.meta["packages"]:
+            path = Path(p["root"])
+            if not path.is_relative_to(root):
+                require(
+                    not p["id"].split(" (")[-1].startswith("path+"),
+                    "include local dependencies inside workspace",
+                )
+                deps.append((p["name"], p["version"], contents(path)))
+        self.version = run(SCARB, "--version").decode().split()[1]
+        self.inputs = {
+            "source": contents(root),
+            "deps": sorted(deps),
+            "compiler": identity(SCARB),
+            "environment": digest(
+                {
+                    k: v
+                    for k, v in os.environ.items()
+                    if k.startswith(("SCARB_", "CAIRO_", "HC_BUILD_"))
+                }
+            ),
+            "version": self.version,
+            "member": member,
+            "profile": "release",
+        }
+        self.key = digest(self.inputs)
+        self.target = Path(self.meta["target_dir"]) / "release"
+        require(
+            self.target.resolve().is_relative_to(root.resolve()),
+            "external target directory",
+        )
+        self.builds = 0
+        self.build_seconds = 0
+
+    def build(self, stem=None, store=None, patch=""):
+        key = [self.key, patch, stem]
+        if store and (obj := store.get("build", key)) is not None:
+            return obj.encode()
+        start = time.monotonic()
+        for p in self.target.glob("*.contract_class.json"):
+            p.unlink()
+        self.builds += 1
+        try:
+            run(
+                SCARB, "--offline", "--release", "build", "-p", self.name, cwd=self.root
+            )
+        finally:
+            self.build_seconds += time.monotonic() - start
+        paths = {
+            p.name.removesuffix(".contract_class.json"): p
+            for p in sorted(self.target.glob("*.contract_class.json"))
+        }
+        if stem is None:
+            return paths
+        require(stem in paths, "select --class-name from " + ", ".join(paths))
+        data = paths[stem].read_bytes()
+        if store:
+            store.put("build", key, data.decode())
+        return data
+
+
+def interface(raw):
+    doc = json.loads(raw)
+    points = doc["entry_points_by_type"]
+    for group in points.values():
+        for e in group:
+            e.pop("function_idx")
+    return digest([doc["contract_class_version"], doc["abi"], points])
+
+
+def normalized(call):
+    positions = {
+        "Keccak": 3,
+        "GetExecutionInfo": 2,
+        "StorageWrite": 5,
+        "StorageRead": 4,
+        "EmitEvent": 4,
+        "SendMessageToL1": 4,
+        "LibraryCall": 5,
+    }
+    out = []
+    for effect in call["effects"]:
+        row = list(effect)
+        require(row[0] in positions, "unknown effect " + str(row[0]))
+        row[1] = int(row[1]) - int(row.pop(positions[row[0]]))
+        require(row[1] >= 0, "unexpected syscall refund")
+        out.append(row)
+    return out
+
+
+def storage(rows):
+    """No cross-frame inference. Each row is one top-level invocation."""
+    counts = Counter()
+    sites = Counter()
+    by_key = {}
+    by_entry = {}
+    for r in rows:
+        entry = by_entry.setdefault(r["name"], Counter())
+        last = {}
+        seen = {}
+        barrier = 0
+        writes = Counter()
+        prev = None
+        for e in r["effects"]:
+            if e[0] == "StorageRead":
+                key = (str(r["address"]), str(e[2]), str(e[3]))
+                stat = by_key.setdefault(key, Counter())
+                stat["reads"] += 1
+                if key in last:
+                    previous_barrier, previous_writes = last[key]
+                    if barrier != previous_barrier:
+                        stat["across_barrier"] += 1
+                    if writes[key] != previous_writes:
+                        stat["across_write"] += 1
+                    if key in seen:
+                        stat["same_key"] += 1
+                last[key] = (barrier, writes[key])
+                entry["reads"] += 1
+                counts["reads"] += 1
+                if key in seen:
+                    entry["repeated"] += 1
+                    counts["repeated"] += 1
+                    if seen[key] != e:
+                        counts["different_result_or_charge"] += 1
+                if prev == e and e[4] == "0":
+                    entry["adjacent_successes"] += 1
+                    counts["adjacent_successes"] += 1
+                    sites[key] += 1
+                seen[key] = e
+            elif e[0] == "StorageWrite":
+                entry["writes"] += 1
+                counts["writes"] += 1
+                key = (str(r["address"]), str(e[2]), str(e[3]))
+                writes[key] += 1
+                seen.pop(key, None)
+            else:
+                barrier += 1
+                entry["barriers"] += 1
+                counts["barriers"] += 1
+                seen.clear()
+            prev = e
+    return dict(
+        counts,
+        by_entry=by_entry,
+        repeated_keys=[
+            dict(contract=a, domain=d, key=k, **v)
+            for (a, d, k), v in sorted(by_key.items())
+            if len(v) > 1
+        ],
+        sites=[
+            {"contract": a, "domain": d, "key": k, "count": v}
+            for (a, d, k), v in sites.most_common()
+        ],
+    )
+
+
+def read_refinement(old, new, across_reads=False):
+    # Only deletion of an adjacent, identical, successful read. No inserts,
+    # value substitutions, failed reads, reordered events, or deleted writes.
+    if old["status"] != "success":
+        return False
+    i = 0
+    window = []
+    dropped = 0
+    for e in old["effects"]:
+        if i < len(new["effects"]) and e == new["effects"][i]:
+            i += 1
+        elif e in window:
+            dropped += 1
+        else:
+            return False
+        if e[0] == "StorageRead" and len(e) == 6 and e[4] == "0":
+            if not across_reads:
+                window.clear()
+            window.append(e)
+        else:
+            window.clear()
+    counts = Counter(old["syscalls"])
+    counts["StorageRead"] -= dropped
+    return (
+        dropped > 0 and i == len(new["effects"]) and counts == Counter(new["syscalls"])
+    )
+
+
+def compare(base, trial, allow_reads=False):
+    require(base["interface"] == trial["interface"], "ABI or selectors changed")
+    for i, (a, b) in enumerate(zip(base["calls"], trial["calls"], strict=True)):
+        label = f"call {i} {a['name']}"
+        for k in ("address", "name", "status", "values", "context"):
+            if a[k] != b[k]:
+                raise ValueError(
+                    f"{label} changed {k} from {str(a[k])[:250]} to {str(b[k])[:250]}"
+                )
+        if a["effects"] != b["effects"] or a["syscalls"] != b["syscalls"]:
+            require(
+                allow_reads
+                and read_refinement(
+                    a,
+                    b,
+                    allow_reads
+                    in ("forward-map-read", "reuse-projection", "reuse-bitmap"),
+                ),
+                label + " changed ordered effects",
+            )
+        require(
+            b["gas"] <= a["gas"], f"{label} regressed from {a['gas']} to {b['gas']}"
+        )
+
+
+class Runner:
+    def __init__(self, store=None):
+        self.store = store
+        self.key = [
+            identity(ORACLE),
+            identity(RUNNER),
+            digest(Path(__file__).read_bytes()),
+            "stock-v3",
+        ]
+        self.seconds = 0
+
+    def measure(self, raw, scenarios):
+        key = [self.key, digest(raw), digest(scenarios)]
+        if self.store and (data := self.store.get("execution", key)) is not None:
+            return data
+        start = time.monotonic()
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            path = d / "class.json"
+            path.write_bytes(raw)
+            run(ORACLE, "class-inputs", path, "-o", d / "inputs")
+            run(ORACLE, "class-casm", path, "-o", d / "stock.json")
+            words = len(json.loads((d / "stock.json").read_bytes())["bytecode"])
+            results = []
+            for sc in scenarios:
+                atomic(d / "calls.json", dict(sc, include_effects=True))
+                doc = json.loads(
+                    run(
+                        RUNNER,
+                        "contract",
+                        d / "inputs/input.sierra.json",
+                        "--entry-costs",
+                        d / "inputs/input.entries.json",
+                        "--class",
+                        path,
+                        "--stock",
+                        d / "stock.json",
+                        "--scenario",
+                        d / "calls.json",
+                    )
+                )
+                require(doc["stock_words"] == words, "stock class mismatch")
+                for spec, row in zip(sc["calls"], doc["calls"], strict=True):
+                    name = spec["name"]
+                    require(
+                        row["name"] == name
+                        and row["status"] == spec.get("status", "success"),
+                        f"{name} status mismatch",
+                    )
+                    gas = row["gas_consumed"]
+                    require(
+                        gas >= 0
+                        and row["gas_counter"] + gas == spec.get("gas", 1 << 40),
+                        f"{name} accounting error",
+                    )
+                    if "expect" in spec:
+                        require(
+                            [int(str(v), 0) for v in spec["expect"]]
+                            == [int(str(v), 0) for v in row["values"]],
+                            f"{name} expected result mismatch",
+                        )
+                    results.append(
+                        {
+                            "context": row.get("execution_context"),
+                            "name": name,
+                            "address": spec.get("address"),
+                            "gas": gas,
+                            "status": row["status"],
+                            "values": row["values"],
+                            "effects": normalized(row),
+                            "syscalls": row["syscalls"],
+                            "steps": row["steps"],
+                        }
+                    )
+        data = {
+            "interface": interface(raw),
+            "words": words,
+            "felts": len(json.loads(raw)["sierra_program"]),
+            "bytes": len(raw),
+            "calls": results,
+        }
+        self.seconds += time.monotonic() - start
+        if self.store:
+            self.store.put("execution", key, data)
+        return data
+
+
+def verify(source, folder):
+    folder.mkdir()
+    src = folder / "source.contract_class.json"
+    dst = folder / "candidate.contract_class.json"
+    bundle = folder / "bundle"
+    atomic(src, source)
+    run(HC, "optimize", src, "--contract", "-o", bundle, timeout=1800)
+    run(
+        ORACLE,
+        "class-repack",
+        src,
+        bundle / "program.sierra.json",
+        "--pass-gas",
+        "--compute",
+        "-o",
+        dst,
+    )
+    return replay_proof(source, folder)
+
+
+def replay_proof(source, folder):
+    src = folder / "source.contract_class.json"
+    dst = folder / "candidate.contract_class.json"
+    bundle = folder / "bundle"
+    report = json.loads(
+        run(
+            HC,
+            "verify",
+            bundle,
+            "--against",
+            src,
+            "--contract",
+            "--class",
+            dst,
+            "--json",
+            timeout=1800,
+        )
+    )
+    atomic(folder / "verify.json", report)
+    entries = sum(map(len, json.loads(source)["entry_points_by_type"].values()))
+    require(
+        entries
+        and report["never_dearer"]["entries"] == list(range(entries))
+        and report["not_compared"] is None
+        and src.read_bytes() == source
+        and digest(dst.read_bytes()) == report["class"]["file_sha256"],
+        "incomplete Sierra comparison",
+    )
+    return dst.read_bytes()

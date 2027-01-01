@@ -55,6 +55,8 @@ and its `execution_context` object. The object has format
 as name, input gas, remaining gas and status. The `effects_keccak` digest
 covers only the array. Check the context separately.
 
+A successful `Keccak` row contains the name, input gas, input lanes, remaining gas, status, low limb and high limb. On failure the panic data replaces the limbs. The upstream Cairo host executes the syscall.
+
 | Output | Source |
 | --- | --- |
 | `entry_point_selector` | Selector of the dispatched class row, including constructors |

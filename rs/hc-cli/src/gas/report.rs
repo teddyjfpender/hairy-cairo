@@ -147,14 +147,14 @@ fn line(project: &Project, texts: &mut Texts, place: Option<Place>, line: &Line)
     })
 }
 
-fn call(call: &Call) -> Value {
+fn call(call: &Call, keccak: Option<&Value>) -> Value {
     let (gas, unknown) = match &call.gas {
         Ok(gas) => (kinds(&sum([gas])), Value::Null),
         Err(reason) => (Value::Null, json!(reason)),
     };
     json!({"test": call.key.test, "number": call.key.number, "total": call.total,
            "ran": call.class.is_some() || call.gas.is_err(), "failed": call.failed,
-           "gas": gas, "unknown": unknown})
+           "gas": gas, "unknown": unknown, "keccak": keccak})
 }
 
 pub(super) fn prices(prices: &Prices) -> Value {
@@ -170,6 +170,7 @@ pub(super) const TOTAL: &str = "compared: the number of calls and their least, g
 fn basis() -> Value {
     json!({
         "total": TOTAL,
+        "keccak": "measured: invocations and sites from the Sierra walk, rounds from Foundry excluding nested calls. Round gas is included in hashes.",
         "gas": "measured: from the machine trace, and the sum was compared with the total",
         "not_run": "measured: paid by the call for lines that it did not run. If the call gets a \
                     part back, a rule of this report takes the same share from each of these lines",
@@ -216,6 +217,32 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let functions = Functions::read(&project, &calls)?;
+    let mut hashes = BTreeMap::new();
+    for (key, walked, rounds) in project.keccak() {
+        let mut sites = BTreeMap::<Option<Place>, u64>::new();
+        for site in walked.sites.iter().filter(|s| s.name == "Keccak") {
+            let place =
+                project.sources.shown(site.chain).map(|i| project.sources.chain(site.chain)[i]);
+            *sites.entry(place).or_default() += 1;
+        }
+        let invocations = sites.values().sum::<u64>();
+        let lines: Vec<_> = sites
+            .into_iter()
+            .map(|(p, count)| {
+                json!({
+                    "file": p.map(|at| &project.sources.files[at.file as usize].name),
+                    "line": p.map(|at| at.line), "invocations": count
+                })
+            })
+            .collect();
+        hashes.insert(
+            key,
+            json!({
+                "invocations": invocations, "rounds": rounds, "sites": lines,
+                "round_gas": rounds * table.syscall("KeccakRound")?.base
+            }),
+        );
+    }
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
     for call in &calls {
         entries.entry(call.key.entry()).or_default().push(call);
@@ -233,7 +260,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
             json!({
                 "entry": name, "measured_calls": known.len(),
                 "of_failed_calls": failed && !known.is_empty(), "gas": kinds(&sum(known)),
-                "calls": calls.iter().map(|c| call(c)).collect::<Vec<_>>(), "lines": lines,
+                "calls": calls.iter().map(|c| call(c, hashes.get(&c.key))).collect::<Vec<_>>(), "lines": lines,
                 "functions": by_function,
             })
         })
@@ -351,6 +378,26 @@ pub(super) fn profiles(value: &Value) -> String {
     if names.is_empty() { "unknown".into() } else { names.join(" and ") }
 }
 
+fn keccak_summary(calls: &[Value], all_failed: bool, known: i64, out: &mut String) {
+    let hash_sum = |field: &str| {
+        calls
+            .iter()
+            .filter(|c| c["failed"] == all_failed)
+            .map(|c| int(&c["keccak"][field]))
+            .sum::<i64>()
+    };
+    let invokes = hash_sum("invocations");
+    if invokes > 0 {
+        let _ = writeln!(
+            out,
+            "      Keccak: {} invocations, {} rounds across {known} calls, {} round gas per call (mean, included above)",
+            number(invokes),
+            number(hash_sum("rounds")),
+            number(hash_sum("round_gas").div_euclid(known))
+        );
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let calls = list(row, "calls");
     let known = int(&row["measured_calls"]);
@@ -401,6 +448,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             let _ = writeln!(out, "    {name:<22} {:>13}", mean(value));
         }
     }
+    keccak_summary(calls, all_failed, known, out);
     if let (Some(&least), Some(&most), false) = (failed.first(), failed.last(), all_failed) {
         let range = if least == most {
             number(least)

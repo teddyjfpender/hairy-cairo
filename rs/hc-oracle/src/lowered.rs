@@ -51,19 +51,23 @@ pub fn dump(path: &Path, corelib_src: &Path) -> Result<Value> {
     let mut diagnostics = String::new();
     let ensured = DiagnosticsReporter::write_to_string(&mut diagnostics).ensure(&db);
     ensured.map_err(|err| anyhow!("{err}\n{diagnostics}"))?;
-    dump_db(&db, krate)
+    dump_db(&db, krate, &[])
 }
 
-fn dump_db(db: &dyn Database, krate: CrateInput) -> Result<Value> {
+pub(crate) fn dump_db(db: &dyn Database, krate: CrateInput, names: &[String]) -> Result<Value> {
     let crate_ids = CrateInput::into_crate_ids(db, vec![krate]);
     let roots = find_all_free_function_ids(db, crate_ids)
         .map_err(|_| anyhow!("finding free functions failed"))?;
     let mut ctx = Ctx { db, types: BTreeMap::new() };
     let mut functions = BTreeMap::new();
     let mut root_names = vec![];
-    let mut queue: VecDeque<ConcreteFunctionWithBodyId<'_>> = roots.iter().copied().collect();
+    let mut queue = VecDeque::new();
     for root in &roots {
-        root_names.push(Value::String(ctx.function_name(*root)?));
+        let name = ctx.function_name(*root)?;
+        if names.is_empty() || names.iter().any(|n| name.rsplit("::").next() == Some(n.as_str())) {
+            root_names.push(Value::String(name));
+            queue.push_back(*root);
+        }
     }
     while let Some(function) = queue.pop_front() {
         let name = ctx.function_name(function)?;

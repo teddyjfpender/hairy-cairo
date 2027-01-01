@@ -20,6 +20,7 @@ mod replaced;
 mod report;
 mod saved;
 mod source;
+pub(crate) mod tune;
 mod walk;
 
 use std::path::PathBuf;

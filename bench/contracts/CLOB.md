@@ -1,4 +1,7 @@
-# Prediction-market order book
+# Order book benchmarks
+
+See [core BookManager search](CLOB_SEARCH.md) for the source and Sierra
+optimization experiment, FIFO model and independent validation workloads.
 
 [The pinned repository](https://github.com/teddyjfpender/prediction_market_clob/tree/d384afa49c7192906193b10b2f186441116b18b6)
 builds 14 release artifacts including an external ERC20. All 14 are in the

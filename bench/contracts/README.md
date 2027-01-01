@@ -1,5 +1,9 @@
 # Metered Starknet entry points
 
+[Campaign benchmarks](CAMPAIGN.md) cover stateful workloads, arithmetic, hashes and cache reuse.
+[Proof experiments](CAMPAIGN_PROOFS.md) cover storage reuse on BookManager and Ekubo,
+native Foundry replay and the combined Sierra result.
+
 This suite executes class entry functions in Cairo 2.22.0's testing VM.
 The inputs are Scarb artifacts from the [Ekubo](../backend/README.md)
 and [ecosystem](../ecosystem/README.md) suites. The latter includes the
@@ -11,6 +15,14 @@ book](CLOB.md) and [Falcon-512 accounts](FALCON.md), see the separate
 measurements and assumptions for each.
 [Chapter 25](../../docs/spec/25-improvement.md#entry-points) has the claim `optimized-to-original` for each entry point.
 [original.py](original.py) makes [its record](original.json).
+
+[Core order book search](CLOB_SEARCH.md) applies representation changes to
+BookManager with stateful replay and a checked Sierra finishing pass.
+
+[Hash optimization transfer](TRANSFER.md) compares ML-DSA, Falcon and SLH-DSA.
+
+[Execution-guided Sierra search](SLH_DSA.md) uses paired Foundry calls on an
+SLH-DSA account to choose between independently checked Sierra rewrites.
 
 ## Checked execution with the original charges
 

@@ -14,7 +14,10 @@ const GROUPS: [(&str, &[&str]); 4] = [
         "Run a program, know what is proved, and what a change does",
         &["run", "certify", "diff", "same", "upgrade-check", "review", "facts", "panics"],
     ),
-    ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
+    (
+        "Use less gas",
+        &["gas", "advise", "bound", "optimize", "tune", "explore", "campaign", "verify"],
+    ),
     ("Work on the compiler", &["op", "rule"]),
     (
         SINGLE_STEPS,
@@ -45,7 +48,10 @@ fn overview(command: &Command) -> String {
          Usage: hc COMMAND [OPTIONS]\n",
     );
     for (title, names) in GROUPS {
-        let _ = writeln!(out, "\n{title}:");
+        if title != SINGLE_STEPS && title != GROUPS[0].0 {
+            out.push('\n');
+        }
+        let _ = writeln!(out, "{title}:");
         if title == SINGLE_STEPS {
             for row in names.chunks(6) {
                 let _ = writeln!(out, "  {}", row.join(", "));
@@ -58,7 +64,7 @@ fn overview(command: &Command) -> String {
             let _ = writeln!(out, "  {name:<13} {about}");
         }
     }
-    out + "\n" + END
+    out + END
 }
 
 /// The command line with the grouped overview as its help.

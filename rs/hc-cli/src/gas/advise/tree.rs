@@ -46,6 +46,7 @@ pub(super) struct Tree {
     kinds: Rc<Vec<String>>,
     items: Vec<Item>,
     starts: Vec<usize>,
+    ascii: bool,
 }
 
 /// What an expression does at its top.
@@ -93,7 +94,14 @@ impl Tree {
         ensure!(open.is_empty(), "a syntax tree is incomplete");
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(at, _)| at + 1));
-        Ok(Self { text, broken: parsed.broken, kinds: Rc::clone(kinds), items, starts })
+        Ok(Self {
+            ascii: text.is_ascii(),
+            text,
+            broken: parsed.broken,
+            kinds: Rc::clone(kinds),
+            items,
+            starts,
+        })
     }
 
     pub(super) fn len(&self) -> usize {
@@ -175,6 +183,11 @@ impl Tree {
     /// The offset of a line, and of a column in characters.
     pub(super) fn offset(&self, line: usize, column: usize) -> Option<usize> {
         let start = *self.starts.get(line.checked_sub(1)?)?;
+        // A generated permutation may occupy a single very long line. Avoid
+        // walking its prefix again for every statement and candidate.
+        if self.ascii {
+            return (column <= self.text.len() - start).then(|| start + column);
+        }
         let rest = &self.text[start..];
         rest.char_indices()
             .map(|(at, _)| at)

@@ -80,6 +80,14 @@ enum Command {
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
+    /// Resolve named free functions under a complete hc-meta/project/v1 compiler configuration.
+    LoweredProject {
+        project: PathBuf,
+        #[arg(long, required = true)]
+        function: Vec<String>,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Decode a Sierra class into input.sierra.json and input.entries.json in a new directory.
     ClassInputs {
         source: PathBuf,
@@ -690,6 +698,11 @@ fn storage_base(name: &str, keys: &[String], key_type: Option<MapKey>) -> Result
     Ok(())
 }
 
+fn lower_file(source: &Path, output: &Path, corelib: Option<PathBuf>) -> Result<()> {
+    let corelib = corelib::resolve(corelib)?;
+    lowered::write_dump(source, &corelib, output)
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
@@ -700,10 +713,10 @@ fn main() -> Result<()> {
             compile_crates(&crates, &output, &messages, corelib, !no_gas)?;
         }
         Command::Assemble { source, output } => from_text(&source, &output)?,
-        Command::Lowered { source, output, corelib } => {
-            let corelib = corelib::resolve(corelib)?;
-            lowered::write_dump(&source, &corelib, &output)?;
+        Command::LoweredProject { project, output, function } => {
+            write_json(&output, &hc_oracle::layout::lowered_project(&project, &function)?)?;
         }
+        Command::Lowered { source, output, corelib } => lower_file(&source, &output, corelib)?,
         Command::ClassInputs { source, output } => class_inputs(&source, &output)?,
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;

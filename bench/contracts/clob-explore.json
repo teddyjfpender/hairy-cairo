@@ -1,0 +1,1521 @@
+{
+  "format": "hc-explore/v1",
+  "evidence": "Source changes are empirical. Optional Sierra verification starts at the rebuilt source class.",
+  "class": "clober_cairo_BookManager",
+  "selected_class_hash": "0x01683f10a27017d045fb677fbfca0b0331e05a2272287e86bb938c98a72f9325",
+  "patch_sha256": "1b4f8303ef4c955a5ac117255b1409b99b26dcf4d57c97f3d5f7d5fe16f21df9",
+  "recipe": [
+    "5ac249fa608b2d082cc70a96cf5dc06e43cae2732a8d580d3cfa3625bedac5ed",
+    "87539d28a8b120ad07f500217ccd744fa656add1ca765a6410d58991ae82dffc",
+    "7115b93b1315968d01fd828b5620cd6d2f03128548289ee827fbe4765bdd6858",
+    "bf9d6aa4cff645b3b1c46f4055d289d4b034fe42ab40055ceab25e6f812afe82",
+    "1430694fafcd8e7b76e7a97a6bae58540e98ecd94f49cf2e0d0425082065451a",
+    "1813783abdf243b39655f0a25f071f11161251212f52e3624e69de9b1c5a8ef8",
+    "126295b3576564faa33457d0f1940a66f1fdb2e5525992014a2e9c441b914dea",
+    "faab075c37bb4f8912bfd9ab0bddffdfdbe40e99052e3205629759fa2c2468fc",
+    "a37fba0dee07c527251eba729ab08c0d53397a6e435e61ff2f4233a2f7d2b827",
+    "9be93472564ac44cd1853c5d166778d77cd5a5a76c9dc26337a37bc99631365b",
+    "aa4760e84f62d9d17543f2ad0bfb3eb02a29632b520652f5c16d0c48099b6a1f",
+    "f05cb2ad4c759bfb23f2f3cd8af1d61859928d51e4cfd980c21972553f95259f",
+    "4cbb2c46576067f67d3c82bba2c06debda8ffe0d59c4450be9613643c4e536c9",
+    "4278e943b9262a63e8c8a2f722c46bd43b26231b3f10ccc845fa8d3f15a73266",
+    "265d4d65ed4b269ea31d8a6fe74cb54a566d1b10908e7ebbc34d6e1c9a317cb5",
+    "5c8a83ba76bd49c2a4da4b4e45ed18387e67046dd512354981057925669c3010",
+    "c167df20430016338df51a71ae1eb7b726cbdd59a88d3ca2c6a24a69aff1b4bc",
+    "c2ff3d4f1adb3920180cecfb86a66bc677012a09ce32a682df25cc5858f7f68c",
+    "72ef10a6f64778e00ea4f13e4102cf165b3a054be33f78092ed083f28da1cd98",
+    "684eec895103fae5ec82b3740e545db761faf445678fdeb4ae35f3af3c79f28d",
+    "bbe26688f6f500d002e380637fa03194e07db5909137ca148fffaae0b6c5db4e",
+    "0dfc7ac2e0d7aaf42eae3cabe93050c5b8cb5bbbaab5b3642a99ac7cedd54e09",
+    "40887db8a020b7a1508ef0636b098fe93a37d288d4c7c67daf81834a9adb13e9",
+    "50665b75f4542b4f21cc823811438fbe7b31b93720e61bc6b1c13faad2458234",
+    "d324179354e33225418586f56de29a79cd5f94d86043f9e7315761f7949e693e",
+    "aca852e4ede3a0351473f12e4031a036a8de6327312742ee3d05e99c1ea36b6d",
+    "e625a79e7535a48b3ee3efd1011e4d11890c15780c6cc8e68ba72aea28f8499b",
+    "89d0441a4fba429e98dab5b828c33a1f8e610b32b99d75f9d4f90026f6c4453b",
+    "a16b67533ea60105b9fa90f4614622a3ef48cd91ff850f7fdcb6123b55e1daa4",
+    "a3c4a9168cbff27998fe3c893ca04e93bae2745572969867ca657a70782fc2cc",
+    "5cc8d74ee501e784623e7fd6bfff8b2cb44c8a0df15756e2aeed5bb7a36bae68",
+    "2f86ed9b91d3e018aece7ac943b2de4e4f272edd2927f237f938df94bf6e998c",
+    "4d38291bcd15316c841988d0a6f89df3ce5b8128d1340909451e2431d780e882",
+    "12c90d1f52a1c26b47ed59b54bd30b55b21b5449924d75b3db6db6a22023ef6b",
+    "22f7a3fff7e05f5081a5652aca7a6dc18160703b9765e2f2ce617db048e5c817",
+    "6f38e5eb250c670ff3cd143fc63ee0e9f5209bf7310ab4b88049cc9e58b234b8",
+    "e69102f05f4a344913a76adb8a57d18f222bf539d3415f73aebaeacb5b1798e3",
+    "64290a0a10f2a21a2d4dae4c1772acd212a241d8559c39054cee3f7e18398c19"
+  ],
+  "original": {
+    "bytes": 1495585,
+    "changes": [],
+    "sha256": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+    "sierra_felts": 26288,
+    "stock_words": 65871,
+    "total": 91344790,
+    "worst": 3275363
+  },
+  "selected": {
+    "bytes": 1817718,
+    "changes": [
+      0,
+      1,
+      3,
+      4,
+      8,
+      10,
+      12,
+      14,
+      13,
+      15,
+      17,
+      18,
+      16,
+      25,
+      52,
+      20,
+      39,
+      46,
+      47,
+      48,
+      49,
+      146,
+      622,
+      84,
+      250,
+      246,
+      104,
+      76,
+      242,
+      126,
+      712,
+      378,
+      142,
+      80,
+      88,
+      390,
+      96,
+      366
+    ],
+    "sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8",
+    "sierra_felts": 32064,
+    "stock_words": 76276,
+    "total": 60738705,
+    "worst": 2182305
+  },
+  "sierra": {
+    "accepted": true,
+    "rules": "all",
+    "source": {
+      "bytes": 1770943,
+      "changes": [
+        0,
+        1,
+        3,
+        4,
+        8,
+        10,
+        12,
+        14,
+        13,
+        15,
+        17,
+        18,
+        16,
+        25,
+        52,
+        20,
+        39,
+        46,
+        47,
+        48,
+        49,
+        146,
+        622,
+        84,
+        250,
+        246,
+        104,
+        76,
+        242,
+        126,
+        712,
+        378,
+        142,
+        80,
+        88,
+        390,
+        96,
+        366
+      ],
+      "sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b",
+      "sierra_felts": 30949,
+      "stock_words": 75888,
+      "total": 62734983,
+      "worst": 2250103
+    },
+    "verified_sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8"
+  },
+  "scenarios": [
+    {
+      "calls": 67,
+      "path": "scenarios/book.json",
+      "sha256": "db1e44c159389e9331ad48c05c0914baf523694159677e2dc098665d8b7867f0"
+    },
+    {
+      "calls": 46,
+      "path": "scenarios/trade.json",
+      "sha256": "b656d9a7fb1e5c6006e3842dc662d98646dcbfd5421f10242cc52bdf9d8fd412"
+    }
+  ],
+  "checks": [
+    {
+      "calls": 130,
+      "path": "scenarios/levels.json",
+      "sha256": "5517c860b6f79e6227f5002541a8c9d208888207ace7581ed6cba5038fb253de"
+    },
+    {
+      "calls": 290,
+      "path": "scenarios/fifo.json",
+      "sha256": "2b54ff7c4e68ef3b242b5c25e456858bac082136f1234763cf02bf043dcc0720"
+    },
+    {
+      "calls": 18,
+      "path": "scenarios/rollback.json",
+      "sha256": "b06b7613ea41423b30dad425ffb24787e877c7f84283b470f73adf988563bec1"
+    }
+  ],
+  "checkout": "d384afa49c7192906193b10b2f186441116b18b6",
+  "scarb": "2.22.0",
+  "verification": {
+    "never_dearer": {
+      "claim": "never costs more",
+      "entries": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66
+      ],
+      "semantics": "value-level Sierra",
+      "theorem": "HairyCairoChecker.Improve.improves_sound",
+      "until": "the old program runs out of gas"
+    },
+    "rewrites": {
+      "again": 16,
+      "divisions": 28,
+      "joins": 45,
+      "known": 4,
+      "narrow": 13,
+      "products": 18,
+      "refund": 138,
+      "reuse": 34,
+      "traces": 5
+    },
+    "statements": [
+      59501,
+      61049
+    ],
+    "words": [
+      75888,
+      76276
+    ],
+    "class_hash": "0x01683f10a27017d045fb677fbfca0b0331e05a2272287e86bb938c98a72f9325",
+    "class_sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8",
+    "source_class_sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b"
+  },
+  "math": {
+    "patch_sha256": "1b4f8303ef4c955a5ac117255b1409b99b26dcf4d57c97f3d5f7d5fe16f21df9",
+    "z3": "4.15.4",
+    "mask_values": 256,
+    "isolated_bits": 256,
+    "read_fields": 4,
+    "sum_fields": 4,
+    "write_fields": 4,
+    "q96_steps": 18,
+    "scope": "arithmetic identities under stated assumptions"
+  },
+  "search": {
+    "guided": {
+      "beam": 2,
+      "trials": 244,
+      "passed": 230,
+      "max_words": 81920,
+      "profile_sha256": "8e53a7d0794eda31cdacaabdbfe3e4a972f55377aa242e5e0216f82e78692435",
+      "selected": {
+        "bytes": 1737717,
+        "changes": [
+          0,
+          1,
+          3,
+          4,
+          8,
+          10,
+          12,
+          14,
+          13,
+          15,
+          16,
+          17,
+          24,
+          19,
+          37,
+          51,
+          38,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          141,
+          617,
+          83,
+          119,
+          245,
+          103
+        ],
+        "sha256": "0a0eed8ad58abfab1075602aa69624617198cc4ff4ba6683db77cb8ab063513c",
+        "sierra_felts": 31365,
+        "stock_words": 78500,
+        "total": 63969434,
+        "worst": 2257923
+      }
+    },
+    "focused": {
+      "beam": 1,
+      "trials": 190,
+      "passed": 172,
+      "max_words": 76500,
+      "profile_sha256": "7b3c867a892caefc70a4a4a3087a225ed1b642eea3db9f68b95297ce5a4f5d7f",
+      "selected": {
+        "bytes": 1760057,
+        "changes": [
+          0,
+          1,
+          3,
+          4,
+          8,
+          10,
+          12,
+          14,
+          13,
+          15,
+          17,
+          18,
+          16,
+          25,
+          38,
+          52,
+          20,
+          39,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          146,
+          622,
+          84,
+          250,
+          252,
+          246,
+          104,
+          76,
+          242,
+          126,
+          712,
+          378,
+          142,
+          80,
+          88,
+          390,
+          96,
+          366
+        ],
+        "sha256": "af22e4fce10a279d894cb7c4e383b8651734a48ad28ac1c2a957171aae994030",
+        "sierra_felts": 30807,
+        "stock_words": 76244,
+        "total": 62856263,
+        "worst": 2251543
+      }
+    },
+    "compact": {
+      "beam": 1,
+      "trials": 48,
+      "passed": 46,
+      "max_words": 69000,
+      "profile_sha256": "7b3c867a892caefc70a4a4a3087a225ed1b642eea3db9f68b95297ce5a4f5d7f",
+      "selected": {
+        "bytes": 1556646,
+        "changes": [
+          0,
+          1,
+          3,
+          4,
+          8,
+          10,
+          12,
+          14,
+          13,
+          15,
+          17,
+          18,
+          16,
+          25,
+          38,
+          52,
+          20,
+          39,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49
+        ],
+        "sha256": "32e405b2dc7cba33de4b3ce93dc0c0827d32ce8cc2214d9fc07b98a226df561f",
+        "sierra_felts": 27490,
+        "stock_words": 68678,
+        "total": 61434641,
+        "worst": 2202605
+      }
+    }
+  },
+  "workloads": {
+    "book": {
+      "calls": 67,
+      "baseline": 43868010,
+      "source": 30600631,
+      "selected": 29713019,
+      "saved_pct": 32.267,
+      "cheaper": 61,
+      "dearer": 0,
+      "steps": [
+        176163,
+        83012
+      ]
+    },
+    "trade": {
+      "calls": 46,
+      "baseline": 47476780,
+      "source": 32134352,
+      "selected": 31025686,
+      "saved_pct": 34.651,
+      "cheaper": 43,
+      "dearer": 0,
+      "steps": [
+        190189,
+        86617
+      ]
+    },
+    "levels": {
+      "calls": 130,
+      "baseline": 146685996,
+      "source": 103341129,
+      "selected": 99708989,
+      "saved_pct": 32.026,
+      "cheaper": 127,
+      "dearer": 0,
+      "steps": [
+        588480,
+        284409
+      ]
+    },
+    "fifo": {
+      "calls": 290,
+      "baseline": 381582218,
+      "source": 292027158,
+      "selected": 284537609,
+      "saved_pct": 25.432,
+      "cheaper": 287,
+      "dearer": 0,
+      "steps": [
+        1532290,
+        853297
+      ]
+    },
+    "rollback": {
+      "calls": 18,
+      "baseline": 11201966,
+      "source": 10129778,
+      "selected": 6226931,
+      "saved_pct": 44.412,
+      "cheaper": 15,
+      "dearer": 0,
+      "steps": [
+        28489,
+        17167
+      ]
+    },
+    "mixed": {
+      "calls": 922,
+      "baseline": 1555277610,
+      "source": 1111558107,
+      "selected": 1078233042,
+      "saved_pct": 30.673,
+      "cheaper": 919,
+      "dearer": 0,
+      "steps": [
+        6407866,
+        3315791
+      ]
+    }
+  },
+  "mixed_sha256": "a4f1ca480a13e555c8cb8698fe60b32bcceb9bf520055187825b370d0dab7341",
+  "groups": {
+    "selection": {
+      "calls": 113,
+      "baseline": 91344790,
+      "source": 62734983,
+      "selected": 60738705,
+      "saved_pct": 33.506,
+      "cheaper": 104,
+      "dearer": 0,
+      "steps": [
+        366352,
+        169629
+      ]
+    },
+    "held_out": {
+      "calls": 438,
+      "baseline": 539470180,
+      "source": 405498065,
+      "selected": 390473529,
+      "saved_pct": 27.619,
+      "cheaper": 429,
+      "dearer": 0,
+      "steps": [
+        2149259,
+        1154873
+      ]
+    },
+    "stress": {
+      "calls": 922,
+      "baseline": 1555277610,
+      "source": 1111558107,
+      "selected": 1078233042,
+      "saved_pct": 30.673,
+      "cheaper": 919,
+      "dearer": 0,
+      "steps": [
+        6407866,
+        3315791
+      ]
+    },
+    "all": {
+      "calls": 1473,
+      "baseline": 2186092580,
+      "source": 1579791155,
+      "selected": 1529445276,
+      "saved_pct": 30.037,
+      "cheaper": 1452,
+      "dearer": 0,
+      "steps": [
+        8923477,
+        4640293
+      ]
+    }
+  },
+  "by_entry": {
+    "all_orders_of_owner": {
+      "calls": 1,
+      "baseline": 526982,
+      "source": 380446,
+      "selected": 378936,
+      "saved_pct": 28.093,
+      "cheaper": 1,
+      "dearer": 0,
+      "steps": [
+        2683,
+        1464
+      ]
+    },
+    "all_tokens_of_owner": {
+      "calls": 1,
+      "baseline": 54230,
+      "source": 54230,
+      "selected": 54200,
+      "saved_pct": 0.055,
+      "cheaper": 1,
+      "dearer": 0,
+      "steps": [
+        192,
+        192
+      ]
+    },
+    "balance_of": {
+      "calls": 6,
+      "baseline": 261840,
+      "source": 261840,
+      "selected": 261660,
+      "saved_pct": 0.069,
+      "cheaper": 6,
+      "dearer": 0,
+      "steps": [
+        534,
+        534
+      ]
+    },
+    "cancel": {
+      "calls": 64,
+      "baseline": 156825953,
+      "source": 118895421,
+      "selected": 114000866,
+      "saved_pct": 27.307,
+      "cheaper": 64,
+      "dearer": 0,
+      "steps": [
+        679605,
+        343884
+      ]
+    },
+    "claim": {
+      "calls": 341,
+      "baseline": 918226463,
+      "source": 670909923,
+      "selected": 640212293,
+      "saved_pct": 30.277,
+      "cheaper": 341,
+      "dearer": 0,
+      "steps": [
+        3173573,
+        1874041
+      ]
+    },
+    "constructor": {
+      "calls": 6,
+      "baseline": 2165904,
+      "source": 2165904,
+      "selected": 2161104,
+      "saved_pct": 0.222,
+      "cheaper": 6,
+      "dearer": 0,
+      "steps": [
+        5514,
+        5466
+      ]
+    },
+    "default_provider": {
+      "calls": 6,
+      "baseline": 110880,
+      "source": 110880,
+      "selected": 110880,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        198,
+        198
+      ]
+    },
+    "encode_book_key": {
+      "calls": 6,
+      "baseline": 166746,
+      "source": 166746,
+      "selected": 166746,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        1278,
+        1278
+      ]
+    },
+    "get_book_key": {
+      "calls": 2,
+      "baseline": 263224,
+      "source": 196656,
+      "selected": 194896,
+      "saved_pct": 25.958,
+      "cheaper": 2,
+      "dearer": 0,
+      "steps": [
+        1068,
+        546
+      ]
+    },
+    "get_currency_delta": {
+      "calls": 6,
+      "baseline": 398320,
+      "source": 398320,
+      "selected": 397520,
+      "saved_pct": 0.201,
+      "cheaper": 6,
+      "dearer": 0,
+      "steps": [
+        748,
+        740
+      ]
+    },
+    "get_depth": {
+      "calls": 129,
+      "baseline": 26518118,
+      "source": 15990035,
+      "selected": 15859745,
+      "saved_pct": 40.193,
+      "cheaper": 129,
+      "dearer": 0,
+      "steps": [
+        162917,
+        73397
+      ]
+    },
+    "get_highest": {
+      "calls": 30,
+      "baseline": 7512270,
+      "source": 6105300,
+      "selected": 6092700,
+      "saved_pct": 18.897,
+      "cheaper": 30,
+      "dearer": 0,
+      "steps": [
+        29476,
+        18892
+      ]
+    },
+    "get_lock": {
+      "calls": 6,
+      "baseline": 254652,
+      "source": 254652,
+      "selected": 254472,
+      "saved_pct": 0.071,
+      "cheaper": 6,
+      "dearer": 0,
+      "steps": [
+        636,
+        636
+      ]
+    },
+    "get_lock_data": {
+      "calls": 16,
+      "baseline": 478016,
+      "source": 478016,
+      "selected": 415136,
+      "saved_pct": 13.154,
+      "cheaper": 16,
+      "dearer": 0,
+      "steps": [
+        1968,
+        1456
+      ]
+    },
+    "get_order": {
+      "calls": 374,
+      "baseline": 300493058,
+      "source": 183493122,
+      "selected": 182440332,
+      "saved_pct": 39.286,
+      "cheaper": 374,
+      "dearer": 0,
+      "steps": [
+        1863545,
+        874901
+      ]
+    },
+    "is_empty": {
+      "calls": 11,
+      "baseline": 565962,
+      "source": 565962,
+      "selected": 563232,
+      "saved_pct": 0.482,
+      "cheaper": 11,
+      "dearer": 0,
+      "steps": [
+        1683,
+        1660
+      ]
+    },
+    "is_opened": {
+      "calls": 12,
+      "baseline": 1578444,
+      "source": 1182396,
+      "selected": 1177116,
+      "saved_pct": 25.426,
+      "cheaper": 12,
+      "dearer": 0,
+      "steps": [
+        6438,
+        3342
+      ]
+    },
+    "is_whitelisted": {
+      "calls": 1,
+      "baseline": 26040,
+      "source": 26040,
+      "selected": 26040,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        66,
+        66
+      ]
+    },
+    "make": {
+      "calls": 367,
+      "baseline": 668513371,
+      "source": 518309809,
+      "selected": 507564025,
+      "saved_pct": 24.076,
+      "cheaper": 367,
+      "dearer": 0,
+      "steps": [
+        2543883,
+        1245124
+      ]
+    },
+    "max_less_than": {
+      "calls": 26,
+      "baseline": 13566366,
+      "source": 5446996,
+      "selected": 5118526,
+      "saved_pct": 62.27,
+      "cheaper": 26,
+      "dearer": 0,
+      "steps": [
+        89383,
+        21425
+      ]
+    },
+    "open": {
+      "calls": 7,
+      "baseline": 2669499,
+      "source": 2380511,
+      "selected": 2349151,
+      "saved_pct": 12.0,
+      "cheaper": 7,
+      "dearer": 0,
+      "steps": [
+        9829,
+        7253
+      ]
+    },
+    "owner": {
+      "calls": 6,
+      "baseline": 110880,
+      "source": 110880,
+      "selected": 110880,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        198,
+        198
+      ]
+    },
+    "owner_of": {
+      "calls": 1,
+      "baseline": 32710,
+      "source": 32710,
+      "selected": 32710,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        90,
+        90
+      ]
+    },
+    "take": {
+      "calls": 45,
+      "baseline": 84601492,
+      "source": 51703200,
+      "selected": 49331010,
+      "saved_pct": 41.69,
+      "cheaper": 45,
+      "dearer": 0,
+      "steps": [
+        347621,
+        163159
+      ]
+    },
+    "token_owed": {
+      "calls": 2,
+      "baseline": 98800,
+      "source": 98800,
+      "selected": 98740,
+      "saved_pct": 0.061,
+      "cheaper": 2,
+      "dearer": 0,
+      "steps": [
+        208,
+        208
+      ]
+    },
+    "whitelist": {
+      "calls": 1,
+      "baseline": 72360,
+      "source": 72360,
+      "selected": 72360,
+      "saved_pct": 0.0,
+      "cheaper": 0,
+      "dearer": 0,
+      "steps": [
+        143,
+        143
+      ]
+    }
+  },
+  "foundry": {
+    "success": {
+      "all": {
+        "calls": 51,
+        "original": 188975468,
+        "selected": 149583073,
+        "saved_pct": 20.845,
+        "dearer": 0
+      },
+      "BookManager.cancel": {
+        "calls": 11,
+        "original": 53806080,
+        "selected": 43916657,
+        "saved_pct": 18.38,
+        "dearer": 0
+      },
+      "BookManager.claim": {
+        "calls": 10,
+        "original": 26556480,
+        "selected": 20469160,
+        "saved_pct": 22.922,
+        "dearer": 0
+      },
+      "BookManager.make": {
+        "calls": 17,
+        "original": 75831728,
+        "selected": 60054486,
+        "saved_pct": 20.806,
+        "dearer": 0
+      },
+      "BookManager.take": {
+        "calls": 13,
+        "original": 32781180,
+        "selected": 25142770,
+        "saved_pct": 23.301,
+        "dearer": 0
+      }
+    },
+    "panic": {
+      "all": {
+        "calls": 8,
+        "original": 14596278,
+        "selected": 1814552,
+        "saved_pct": 87.568,
+        "dearer": 0
+      },
+      "BookManager.cancel": {
+        "calls": 2,
+        "original": 4841222,
+        "selected": 503396,
+        "saved_pct": 89.602,
+        "dearer": 0
+      },
+      "BookManager.claim": {
+        "calls": 1,
+        "original": 2756753,
+        "selected": 192728,
+        "saved_pct": 93.009,
+        "dearer": 0
+      },
+      "BookManager.make": {
+        "calls": 4,
+        "original": 5159894,
+        "selected": 817361,
+        "saved_pct": 84.159,
+        "dearer": 0
+      },
+      "BookManager.take": {
+        "calls": 1,
+        "original": 1838409,
+        "selected": 301067,
+        "saved_pct": 83.624,
+        "dearer": 0
+      }
+    }
+  },
+  "omissions": [
+    {
+      "file": "src/libraries/tick_bitmap.cairo",
+      "line": 14,
+      "function": "has, set, clear, max_less_than",
+      "rule": "power-table",
+      "additional_gas": 12998100,
+      "word_delta": -237
+    },
+    {
+      "file": "src/utils/packed_felt252.cairo",
+      "line": 42,
+      "function": "sum_u62",
+      "rule": "packed-sum",
+      "additional_gas": 3057394,
+      "word_delta": 1202
+    },
+    {
+      "file": "src/libraries/tick.cairo",
+      "line": 50,
+      "function": "to_price",
+      "rule": "fixed-point",
+      "additional_gas": 6170780,
+      "word_delta": -3307
+    },
+    {
+      "file": "src/libraries/book_key.cairo",
+      "line": 39,
+      "function": "unpack",
+      "rule": "limb-slices",
+      "additional_gas": 1109808,
+      "word_delta": 858
+    },
+    {
+      "file": "src/libraries/order.cairo",
+      "line": 24,
+      "function": "unpack",
+      "rule": "limb-slices",
+      "additional_gas": 1269784,
+      "word_delta": 398
+    },
+    {
+      "file": "src/libraries/order_id.cairo",
+      "line": 28,
+      "function": "decode",
+      "rule": "limb-slices",
+      "additional_gas": 255078,
+      "word_delta": 192
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 367,
+      "function": "make",
+      "rule": "wide-product",
+      "additional_gas": 136210,
+      "word_delta": 20
+    },
+    {
+      "file": "src/libraries/segmented_segment_tree.cairo",
+      "line": 154,
+      "function": "update",
+      "rule": "counted-loop",
+      "additional_gas": 286510,
+      "word_delta": -934
+    },
+    {
+      "file": "src/libraries/segmented_segment_tree.cairo",
+      "line": 131,
+      "function": "_get_layer_indices",
+      "rule": "counted-loop",
+      "additional_gas": 370810,
+      "word_delta": -479
+    },
+    {
+      "file": "src/utils/math.cairo",
+      "line": 11,
+      "function": "divide",
+      "rule": "rounded-divrem",
+      "additional_gas": 213690,
+      "word_delta": 144
+    },
+    {
+      "file": "src/utils/packed_felt252.cairo",
+      "line": 6,
+      "function": "get_u62",
+      "rule": "packed-read",
+      "additional_gas": 665622,
+      "word_delta": -263
+    },
+    {
+      "file": "src/utils/packed_felt252.cairo",
+      "line": 17,
+      "function": "update_62",
+      "rule": "packed-write",
+      "additional_gas": 564080,
+      "word_delta": -470
+    },
+    {
+      "file": "src/utils/math.cairo",
+      "line": 20,
+      "function": "least_significant_bit",
+      "rule": "bit-index",
+      "additional_gas": 734751,
+      "word_delta": 158
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 153,
+      "function": "_account_delta",
+      "rule": "branch-group",
+      "additional_gas": 8190,
+      "word_delta": -607
+    },
+    {
+      "file": "src/libraries/fee_policy.cairo",
+      "line": 67,
+      "function": "decode",
+      "rule": "branch-group",
+      "additional_gas": -60480,
+      "word_delta": -268
+    },
+    {
+      "file": "src/libraries/i257.cairo",
+      "line": 64,
+      "function": "add",
+      "rule": "branch-group",
+      "additional_gas": 29640,
+      "word_delta": -155
+    },
+    {
+      "file": "src/libraries/order_id.cairo",
+      "line": 26,
+      "function": "decode",
+      "rule": "branch-group",
+      "additional_gas": 5980,
+      "word_delta": -108
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 17,
+      "function": "get_current_hook",
+      "rule": "branch-group",
+      "additional_gas": 360,
+      "word_delta": -38
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 75,
+      "function": "before_make",
+      "rule": "branch-group",
+      "additional_gas": -14080,
+      "word_delta": -34
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 89,
+      "function": "after_make",
+      "rule": "branch-group",
+      "additional_gas": -22000,
+      "word_delta": -25
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 108,
+      "function": "before_take",
+      "rule": "branch-group",
+      "additional_gas": -10620,
+      "word_delta": -33
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 122,
+      "function": "after_take",
+      "rule": "branch-group",
+      "additional_gas": -17100,
+      "word_delta": 1
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 141,
+      "function": "before_cancel",
+      "rule": "branch-group",
+      "additional_gas": 2100,
+      "word_delta": -26
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 155,
+      "function": "after_cancel",
+      "rule": "branch-group",
+      "additional_gas": 2100,
+      "word_delta": -10
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 174,
+      "function": "before_claim",
+      "rule": "branch-group",
+      "additional_gas": 7000,
+      "word_delta": -26
+    },
+    {
+      "file": "src/libraries/hooks_list.cairo",
+      "line": 188,
+      "function": "after_claim",
+      "rule": "branch-group",
+      "additional_gas": 7000,
+      "word_delta": -10
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 153,
+      "function": "_account_delta",
+      "rule": "inline",
+      "additional_gas": 52800,
+      "word_delta": -3392
+    },
+    {
+      "file": "src/libraries/lockers.cairo",
+      "line": 43,
+      "function": "update_data",
+      "rule": "redeposit",
+      "additional_gas": 90,
+      "word_delta": 1
+    },
+    {
+      "file": "src/libraries/lockers.cairo",
+      "line": 64,
+      "function": "lock_data",
+      "rule": "inline",
+      "additional_gas": 6000,
+      "word_delta": -780
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 474,
+      "function": "claim",
+      "rule": "inline",
+      "additional_gas": 20000,
+      "word_delta": 33
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 474,
+      "function": "claim",
+      "rule": "redeposit",
+      "additional_gas": -1000,
+      "word_delta": -1
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 438,
+      "function": "cancel",
+      "rule": "inline",
+      "additional_gas": 5700,
+      "word_delta": 32
+    },
+    {
+      "file": "src/libraries/tick.cairo",
+      "line": 36,
+      "function": "to_price",
+      "rule": "inline",
+      "additional_gas": 12200,
+      "word_delta": 52
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 347,
+      "function": "make",
+      "rule": "inline",
+      "additional_gas": 18500,
+      "word_delta": 124
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 395,
+      "function": "take",
+      "rule": "inline",
+      "additional_gas": 14400,
+      "word_delta": 241
+    },
+    {
+      "file": "src/utils/packed_felt252.cairo",
+      "line": 37,
+      "function": "sum_u62",
+      "rule": "redeposit",
+      "additional_gas": 172078,
+      "word_delta": -119
+    },
+    {
+      "file": "src/libraries/storage_array.cairo",
+      "line": 98,
+      "function": "append",
+      "rule": "inline",
+      "additional_gas": 40340,
+      "word_delta": 861
+    },
+    {
+      "file": "src/libraries/fee_policy.cairo",
+      "line": 24,
+      "function": "calculate_fee",
+      "rule": "inline",
+      "additional_gas": 52430,
+      "word_delta": -1255
+    },
+    {
+      "file": "src/book_manager.cairo",
+      "line": 146,
+      "function": "_check_locker",
+      "rule": "inline",
+      "additional_gas": 59120,
+      "word_delta": -820
+    },
+    {
+      "file": "src/libraries/book_key.cairo",
+      "line": 36,
+      "function": "unpack",
+      "rule": "inline",
+      "additional_gas": 67200,
+      "word_delta": -983
+    },
+    {
+      "file": "src/libraries/order.cairo",
+      "line": 21,
+      "function": "unpack",
+      "rule": "inline",
+      "additional_gas": 71630,
+      "word_delta": 319
+    },
+    {
+      "file": "src/libraries/fee_policy.cairo",
+      "line": 67,
+      "function": "decode",
+      "rule": "inline",
+      "additional_gas": 64160,
+      "word_delta": -812
+    },
+    {
+      "file": "src/libraries/segmented_segment_tree.cairo",
+      "line": 127,
+      "function": "_get_layer_indices",
+      "rule": "inline",
+      "additional_gas": 37180,
+      "word_delta": -446
+    },
+    {
+      "file": "src/libraries/book_key.cairo",
+      "line": 21,
+      "function": "to_id",
+      "rule": "inline",
+      "additional_gas": 66160,
+      "word_delta": -445
+    }
+  ],
+  "alternatives": {
+    "compact": {
+      "source": {
+        "total": 63612191,
+        "worst": 2272313,
+        "stock_words": 68718,
+        "sierra_felts": 26653,
+        "bytes": 1510401,
+        "sha256": "aa34664661b44b8041258ef10acb9cddda6998fa424e5521fa3cabdd7950b48f"
+      },
+      "checked": {
+        "total": 61434641,
+        "worst": 2202605,
+        "stock_words": 68678,
+        "sierra_felts": 27490,
+        "bytes": 1556646,
+        "sha256": "32e405b2dc7cba33de4b3ce93dc0c0827d32ce8cc2214d9fc07b98a226df561f"
+      },
+      "runner_all_calls": 1563299117,
+      "runner_dearer": 0,
+      "foundry_successful_gas": 150346578,
+      "foundry_successful_dearer": 0
+    },
+    "expanded": {
+      "source": {
+        "total": 62856263,
+        "worst": 2251543,
+        "stock_words": 76244,
+        "sierra_felts": 30807,
+        "bytes": 1760057,
+        "sha256": "af22e4fce10a279d894cb7c4e383b8651734a48ad28ac1c2a957171aae994030"
+      },
+      "checked": {
+        "total": 60859985,
+        "worst": 2183745,
+        "stock_words": 76539,
+        "sierra_felts": 31914,
+        "bytes": 1806877,
+        "sha256": "2b66fe119c2945b106eb56214211a628deb7d81516b57e14a3a9344382636318"
+      },
+      "runner_all_calls": 1531939986,
+      "runner_dearer": 0,
+      "foundry_successful_gas": 149747313,
+      "foundry_successful_dearer": 0
+    },
+    "pruned": {
+      "source": {
+        "total": 62734983,
+        "worst": 2250103,
+        "stock_words": 75888,
+        "sierra_felts": 30949,
+        "bytes": 1770943,
+        "sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b"
+      },
+      "checked": {
+        "total": 60738705,
+        "worst": 2182305,
+        "stock_words": 76276,
+        "sierra_felts": 32064,
+        "bytes": 1817718,
+        "sha256": "225b65b049dcb26be61189ca495e2c6e85c22ff335626dce37353b4e9ce34af8"
+      },
+      "runner_all_calls": 1529445276,
+      "runner_dearer": 0,
+      "foundry_successful_gas": 149583073,
+      "foundry_successful_dearer": 0
+    }
+  },
+  "omissions_reference": "expanded source, before Sierra optimization",
+  "pruning": {
+    "trials": 46,
+    "passed": 46,
+    "retained_edits": 38
+  },
+  "original_class_hash": "0x009a2092e56bf000ca9e02db12ca3d0192b4312b38f5cb114cdbf7b5e1e6d6cb",
+  "successful_runner_calls": {
+    "make": {
+      "calls": 365,
+      "original": 666136921,
+      "selected": 507196600,
+      "saved_pct": 23.86
+    },
+    "take": {
+      "calls": 45,
+      "original": 84601492,
+      "selected": 49331010,
+      "saved_pct": 41.6901
+    },
+    "cancel": {
+      "calls": 63,
+      "original": 154493766,
+      "selected": 113468704,
+      "saved_pct": 26.5545
+    },
+    "claim": {
+      "calls": 341,
+      "original": 918226463,
+      "selected": 640212293,
+      "saved_pct": 30.2773
+    },
+    "all": {
+      "calls": 814,
+      "original": 1823458642,
+      "selected": 1310208607,
+      "saved_pct": 28.1471
+    },
+    "all_including_setup_and_reads": {
+      "calls": 1470,
+      "original": 2181383943,
+      "selected": 1528545689,
+      "saved_pct": 29.9277
+    }
+  },
+  "source_only_validation": {
+    "candidate": {
+      "bytes": 1770943,
+      "changes": [
+        0,
+        1,
+        3,
+        4,
+        8,
+        10,
+        12,
+        14,
+        13,
+        15,
+        17,
+        18,
+        16,
+        25,
+        52,
+        20,
+        39,
+        46,
+        47,
+        48,
+        49,
+        146,
+        622,
+        84,
+        250,
+        246,
+        104,
+        76,
+        242,
+        126,
+        712,
+        378,
+        142,
+        80,
+        88,
+        390,
+        96,
+        366
+      ],
+      "sha256": "9328859994cd633edbeefb62e4cc0cfb5fed3797d6788bcffa02afff2b18489b",
+      "sierra_felts": 30949,
+      "stock_words": 75888,
+      "total": 62734983,
+      "worst": 2250103
+    },
+    "reason": "call 430 make regressed from 2244242 to 2336676"
+  }
+}

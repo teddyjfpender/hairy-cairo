@@ -1,0 +1,989 @@
+--- a/src/book_manager.cairo
++++ b/src/book_manager.cairo
+@@ -143,6 +143,7 @@
+             assert(self.is_opened(book_id), Errors::BOOK_NOT_OPENED);
+         }
+ 
++        #[inline(always)]
+         fn _check_locker(self: @ContractState) {
+             let caller = get_caller_address();
+             let locker = self.lockers.read().get_current_locker();
+@@ -150,8 +151,10 @@
+             assert(caller == locker || caller == hook, Errors::INVALID_LOCKER);
+         }
+ 
++        #[inline(always)]
+         fn _account_delta(ref self: ContractState, currency: ContractAddress, delta: i257) {
+             if delta.is_zero() {
++                core::gas::withdraw_gas().expect('Out of gas');
+                 return;
+             }
+ 
+@@ -161,8 +164,10 @@
+             self.currency_delta.write((locker, currency), next);
+ 
+             if next.is_zero() {
++                core::gas::withdraw_gas().expect('Out of gas');
+                 lockers.decrement_nonzero_delta_count();
+             } else if next == delta {
++                core::gas::withdraw_gas().expect('Out of gas');
+                 lockers.increment_nonzero_delta_count();
+             }
+         }
+@@ -344,6 +349,7 @@
+             result
+         }
+ 
++        #[inline(always)]
+         fn make(
+             ref self: ContractState, params: MakeParams, hook_data: Span<felt252>,
+         ) -> (felt252, u256) {
+@@ -364,7 +370,7 @@
+ 
+             let order_index = book.make(params.tick, params.unit, params.provider);
+             let order_id = (OrderId { book_id, tick: params.tick, index: order_index }).encode();
+-            let mut quote_amount: u256 = params.unit.into() * params.key.unit_size.into();
++            let mut quote_amount: u256 = core::num::traits::WideMul::wide_mul(params.unit, params.key.unit_size).into();
+             let mut quote_delta: i257 = quote_amount.into();
+             if params.key.maker_policy.uses_quote {
+                 quote_delta += params.key.maker_policy.calculate_fee(quote_amount, false);
+@@ -392,6 +398,7 @@
+             (order_id, quote_amount)
+         }
+ 
++        #[inline(always)]
+         fn take(
+             ref self: ContractState, params: TakeParams, hook_data: Span<felt252>,
+         ) -> (u256, u256) {
+@@ -435,6 +442,7 @@
+             (quote_amount, base_amount)
+         }
+ 
++        #[inline(always)]
+         fn cancel(ref self: ContractState, params: CancelParams, hook_data: Span<felt252>) -> u256 {
+             self._check_locker();
+             self
+@@ -471,6 +479,7 @@
+             canceled_amount
+         }
+ 
++        #[inline(always)]
+         fn claim(ref self: ContractState, id: felt252, hook_data: Span<felt252>) -> u256 {
+             self._check_locker();
+             self
+--- a/src/libraries/book_key.cairo
++++ b/src/libraries/book_key.cairo
+@@ -18,6 +18,7 @@
+ 
+ #[generate_trait]
+ pub impl BookKeyImpl of BookKeyTrait {
++    #[inline(always)]
+     fn to_id(self: BookKey) -> felt252 {
+         let hash = PoseidonTrait::new().update_with(self).finalize();
+         // @dev Use 187 bits of the hash as the key.
+@@ -33,15 +34,16 @@
+         [value.base.into(), value.quote.into(), value.hooks.into(), packed.into()]
+     }
+ 
++    #[inline(always)]
+     fn unpack(value: [felt252; 4]) -> BookKey {
+         let v = value.span();
+         let packed: u256 = (*v[3]).into();
+-        let unit_size = packed % TWO_POW_64.into();
++        let unit_size = (if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) { u256 { low: packed.low & 0xffffffffffffffff, high: 0 } } else { packed % TWO_POW_64.into() });
+         let maker_policy = FeePolicyTrait::decode(
+-            ((packed / TWO_POW_64.into()) % TWO_POW_32.into()).try_into().unwrap(),
++            ((if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) && ({ let hc_d: u256 = TWO_POW_32.into(); hc_d == 0x100000000_u256 }) { u256 { low: (packed.low / 0x10000000000000000) & 0xffffffff, high: 0 } } else { (packed / TWO_POW_64.into()) % TWO_POW_32.into() })).try_into().unwrap(),
+         );
+         let taker_policy = FeePolicyTrait::decode(
+-            ((packed / TWO_POW_96) % TWO_POW_32.into()).try_into().unwrap(),
++            ((if ({ let hc_d: u256 = TWO_POW_96; hc_d == 0x1000000000000000000000000_u256 }) && ({ let hc_d: u256 = TWO_POW_32.into(); hc_d == 0x100000000_u256 }) { u256 { low: (packed.low / 0x1000000000000000000000000), high: 0 } } else { (packed / TWO_POW_96) % TWO_POW_32.into() })).try_into().unwrap(),
+         );
+ 
+         BookKey {
+--- a/src/libraries/fee_policy.cairo
++++ b/src/libraries/fee_policy.cairo
+@@ -21,6 +21,7 @@
+         self.rate >= MIN_FEE_RATE && self.rate <= MAX_FEE_RATE
+     }
+ 
++    #[inline(always)]
+     fn calculate_fee(self: FeePolicy, amount: u256, reverse_rounding: bool) -> i257 {
+         let is_positive = self.rate > 0;
+         let abs_rate: u32 = if is_positive {
+@@ -64,6 +65,7 @@
+         mask | rate
+     }
+ 
++    #[inline(always)]
+     fn decode(self: u32) -> FeePolicy {
+         let uses_quote: bool = self & 0x800000 != 0;
+         let rate: u32 = self & 0x7fffff;
+--- a/src/libraries/hooks_list.cairo
++++ b/src/libraries/hooks_list.cairo
+@@ -17,8 +17,10 @@
+     fn get_current_hook(self: @HooksList) -> ContractAddress {
+         let length = self.len();
+         if length == 0 {
++            core::gas::withdraw_gas().expect('Out of gas');
+             ZERO_ADDRESS()
+         } else {
++            core::gas::withdraw_gas().expect('Out of gas');
+             self.read_at(length - 1)
+         }
+     }
+@@ -142,6 +144,7 @@
+         ref self: HooksList, hooks: @Hooks, params: @CancelParams, hook_data: Span<felt252>,
+     ) {
+         if !(*hooks).is_zero() {
++            core::gas::withdraw_gas().expect('Out of gas');
+             let caller = get_caller_address();
+             let mut data: Array<felt252> = ArrayTrait::new();
+             Serde::serialize(@caller, ref data);
+@@ -160,6 +163,7 @@
+         hook_data: Span<felt252>,
+     ) {
+         if !(*hooks).is_zero() {
++            core::gas::withdraw_gas().expect('Out of gas');
+             let caller = get_caller_address();
+             let mut data: Array<felt252> = ArrayTrait::new();
+             Serde::serialize(@caller, ref data);
+@@ -175,6 +179,7 @@
+         ref self: HooksList, hooks: @Hooks, order_id: felt252, hook_data: Span<felt252>,
+     ) {
+         if !(*hooks).is_zero() {
++            core::gas::withdraw_gas().expect('Out of gas');
+             let caller = get_caller_address();
+             let mut data: Array<felt252> = ArrayTrait::new();
+             Serde::serialize(@caller, ref data);
+@@ -193,6 +198,7 @@
+         hook_data: Span<felt252>,
+     ) {
+         if !(*hooks).is_zero() {
++            core::gas::withdraw_gas().expect('Out of gas');
+             let caller = get_caller_address();
+             let mut data: Array<felt252> = ArrayTrait::new();
+             Serde::serialize(@caller, ref data);
+--- a/src/libraries/i257.cairo
++++ b/src/libraries/i257.cairo
+@@ -67,14 +67,18 @@
+         // If both integers have the same sign,
+         // the sum of their absolute values can be returned.
+         if lhs.is_negative == rhs.is_negative {
++            core::gas::withdraw_gas().expect('Out of gas');
+             let sum = lhs.abs + rhs.abs;
+             I257Impl::new(sum, lhs.is_negative)
+         } else {
+             // If the integers have different signs,
+             // the larger absolute value is subtracted from the smaller one.
++            core::gas::withdraw_gas().expect('Out of gas');
+             let (larger, smaller) = if lhs.abs >= rhs.abs {
++                core::gas::withdraw_gas().expect('Out of gas');
+                 (lhs, rhs)
+             } else {
++                core::gas::withdraw_gas().expect('Out of gas');
+                 (rhs, lhs)
+             };
+             let difference = larger.abs - smaller.abs;
+--- a/src/libraries/lockers.cairo
++++ b/src/libraries/lockers.cairo
+@@ -41,6 +41,7 @@
+ #[generate_trait]
+ pub impl LockersImpl of LockersTrait {
+     fn update_data(ref self: Lockers, length: u32, non_zero_delta_count: u128) {
++        core::gas::redeposit_gas();
+         let packed: u256 = (non_zero_delta_count * TWO_POW_32.into() + length.into()).into();
+         let (address_domain, base) = self.get_base_storage_address();
+         Store::<u256>::write(address_domain, base, packed).unwrap_syscall();
+@@ -61,6 +62,7 @@
+         self.update_data(new_length, non_zero_delta_count);
+     }
+ 
++    #[inline(always)]
+     fn lock_data(self: @Lockers) -> (u32, u128) {
+         let (address_domain, base) = self.get_base_storage_address();
+         let packed: felt252 = Store::read(address_domain, base).unwrap_syscall();
+--- a/src/libraries/order.cairo
++++ b/src/libraries/order.cairo
+@@ -18,12 +18,13 @@
+         [value.provider.into(), packed]
+     }
+ 
++    #[inline(always)]
+     fn unpack(value: [felt252; 2]) -> Order {
+         let v = value.span();
+         let packed: u256 = (*v[1]).into();
+-        let pending = packed % TWO_POW_64.into();
++        let pending = (if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) { u256 { low: packed.low & 0xffffffffffffffff, high: 0 } } else { packed % TWO_POW_64.into() });
+-        let initial = (packed / TWO_POW_64.into()) % TWO_POW_64.into();
++        let initial = (if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) && ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) { u256 { low: (packed.low / 0x10000000000000000), high: 0 } } else { (packed / TWO_POW_64.into()) % TWO_POW_64.into() });
+-        let canceled = (packed / TWO_POW_128) % TWO_POW_64.into();
++        let canceled = (if ({ let hc_d: u256 = TWO_POW_128; hc_d == 0x100000000000000000000000000000000_u256 }) && ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) { u256 { low: packed.high & 0xffffffffffffffff, high: 0 } } else { (packed / TWO_POW_128) % TWO_POW_64.into() });
+ 
+         Order {
+             provider: (*v[0]).try_into().unwrap(),
+--- a/src/libraries/order_id.cairo
++++ b/src/libraries/order_id.cairo
+@@ -25,16 +25,18 @@
+ 
+     fn decode(value: felt252) -> OrderId {
+         let casted_value: u256 = value.into();
+-        let book_id: u256 = casted_value / TWO_POW_64.into();
++        let book_id: u256 = (if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) { u256 { low: (casted_value.low / 0x10000000000000000) + (casted_value.high & 0xffffffffffffffff) * 0x10000000000000000, high: (casted_value.high / 0x10000000000000000) } } else { casted_value / TWO_POW_64.into() });
+-        let tick_felt252: felt252 = (casted_value % TWO_POW_64.into() / TWO_POW_40.into())
++        let tick_felt252: felt252 = ((if ({ let hc_d: u256 = TWO_POW_64.into(); hc_d == 0x10000000000000000_u256 }) && ({ let hc_d: u256 = TWO_POW_40.into(); hc_d == 0x10000000000_u256 }) { u256 { low: (casted_value.low / 0x10000000000) & 0xffffff, high: 0 } } else { casted_value % TWO_POW_64.into() / TWO_POW_40.into() }))
+             .try_into()
+             .unwrap();
+         let tick_i32: i32 = if tick_felt252.into() < 0x800000_u256 {
++            core::gas::withdraw_gas().expect('Out of gas');
+             tick_felt252.try_into().unwrap()
+         } else {
++            core::gas::withdraw_gas().expect('Out of gas');
+             -(0x1000000 - tick_felt252).try_into().unwrap()
+         };
+-        let index: u64 = (casted_value % TWO_POW_40.into()).try_into().unwrap();
++        let index: u64 = ((if ({ let hc_d: u256 = TWO_POW_40.into(); hc_d == 0x10000000000_u256 }) { u256 { low: casted_value.low & 0xffffffffff, high: 0 } } else { casted_value % TWO_POW_40.into() })).try_into().unwrap();
+         OrderId { book_id: book_id.try_into().unwrap(), tick: tick_i32.into(), index }
+     }
+ }
+--- a/src/libraries/segmented_segment_tree.cairo
++++ b/src/libraries/segmented_segment_tree.cairo
+@@ -124,20 +124,69 @@
+         (ret - deficit).try_into().unwrap()
+     }
+ 
++    #[inline(always)]
+     fn _get_layer_indices(index: u64) -> Array<LayerIndex> {
+         let mut indices: Array<LayerIndex> = ArrayTrait::new();
+         let mut shifter: u64 = MAX_NODES / 2;
+         let mut l = 0;
+-        while l < L {
+-            indices
+-                .append(
+-                    LayerIndex {
+-                        group: index / shifter,
+-                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
+-                    },
+-                );
+-            shifter /= 16;
+-            l += 1;
++        if l == 0 && L == 4 {
++            {
++            indices
++                .append(
++                    LayerIndex {
++                        group: index / shifter,
++                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
++                    },
++                );
++            shifter /= 16;
++            l += 1;
++        };
++            {
++            indices
++                .append(
++                    LayerIndex {
++                        group: index / shifter,
++                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
++                    },
++                );
++            shifter /= 16;
++            l += 1;
++        };
++            {
++            indices
++                .append(
++                    LayerIndex {
++                        group: index / shifter,
++                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
++                    },
++                );
++            shifter /= 16;
++            l += 1;
++        };
++            {
++            indices
++                .append(
++                    LayerIndex {
++                        group: index / shifter,
++                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
++                    },
++                );
++            shifter /= 16;
++            l += 1;
++        };
++        } else {
++            core::gas::withdraw_gas().expect('Out of gas');
++            while l < L {
++            indices
++                .append(
++                    LayerIndex {
++                        group: index / shifter,
++                        node: ((index / (shifter / P.into())) & P_M).try_into().unwrap(),
++                    },
++                );
++            shifter /= 16;
++            l += 1;
++        }
+         }
+         indices
+     }
+@@ -151,29 +200,125 @@
+         let mut l: u32 = 0;
+         if replaced >= value {
+             let diff = replaced - value;
+-            while l < L {
+-                let layer_index: LayerIndex = *indices.at(l.into());
+-                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
+-                let node: felt252 = self.read_at(key);
+-                self
+-                    .write_at(
+-                        key,
+-                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
+-                    );
+-                l += 1;
++            if l == 0 && L == 4 {
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
++                    );
++                l += 1;
++            };
++            } else {
++                core::gas::withdraw_gas().expect('Out of gas');
++                while l < L {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) - diff),
++                    );
++                l += 1;
++            }
+             }
+         } else {
+             let diff = value - replaced;
+-            while l < L {
+-                let layer_index: LayerIndex = *indices.at(l.into());
+-                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
+-                let node: felt252 = self.read_at(key);
+-                self
+-                    .write_at(
+-                        key,
+-                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
+-                    );
+-                l += 1;
++            if l == 0 && L == 4 {
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
++                    );
++                l += 1;
++            };
++                {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
++                    );
++                l += 1;
++            };
++            } else {
++                core::gas::withdraw_gas().expect('Out of gas');
++                while l < L {
++                let layer_index: LayerIndex = *indices.at(l.into());
++                let key: felt252 = (l.into() * MAX_NODES + layer_index.group).into();
++                let node: felt252 = self.read_at(key);
++                self
++                    .write_at(
++                        key,
++                        update_62(node, layer_index.node, get_u62(node, layer_index.node) + diff),
++                    );
++                l += 1;
++            }
+             }
+         }
+     }
+--- a/src/libraries/storage_array.cairo
++++ b/src/libraries/storage_array.cairo
+@@ -95,6 +95,7 @@
+             .unwrap_syscall()
+     }
+ 
++    #[inline(always)]
+     fn append(ref self: StorageArray<T>, value: T) {
+         let len = self.len();
+ 
+--- a/src/libraries/tick.cairo
++++ b/src/libraries/tick.cairo
+@@ -33,6 +33,7 @@
+         assert(self >= MIN_TICK && self <= MAX_TICK, 'invalid_tick');
+     }
+ 
++    #[inline(always)]
+     fn to_price(self: Tick) -> u256 {
+         self.validate();
+ 
+@@ -47,59 +48,174 @@
+         } else {
+             TWO_POW_96
+         };
+-        if absTick & 0x2 != 0 {
+-            price = (price * R1) / TWO_POW_96;
+-        }
+-        if absTick & 0x4 != 0 {
+-            price = (price * R2) / TWO_POW_96;
+-        }
+-        if absTick & 0x8 != 0 {
+-            price = (price * R3) / TWO_POW_96;
+-        }
+-        if absTick & 0x10 != 0 {
+-            price = (price * R4) / TWO_POW_96;
+-        }
+-        if absTick & 0x20 != 0 {
+-            price = (price * R5) / TWO_POW_96;
+-        }
+-        if absTick & 0x40 != 0 {
+-            price = (price * R6) / TWO_POW_96;
+-        }
+-        if absTick & 0x80 != 0 {
+-            price = (price * R7) / TWO_POW_96;
+-        }
+-        if absTick & 0x100 != 0 {
+-            price = (price * R8) / TWO_POW_96;
+-        }
+-        if absTick & 0x200 != 0 {
+-            price = (price * R9) / TWO_POW_96;
+-        }
+-        if absTick & 0x400 != 0 {
+-            price = (price * R10) / TWO_POW_96;
+-        }
+-        if absTick & 0x800 != 0 {
+-            price = (price * R11) / TWO_POW_96;
+-        }
+-        if absTick & 0x1000 != 0 {
+-            price = (price * R12) / TWO_POW_96;
+-        }
+-        if absTick & 0x2000 != 0 {
+-            price = (price * R13) / TWO_POW_96;
+-        }
+-        if absTick & 0x4000 != 0 {
+-            price = (price * R14) / TWO_POW_96;
+-        }
+-        if absTick & 0x8000 != 0 {
+-            price = (price * R15) / TWO_POW_96;
+-        }
+-        if absTick & 0x10000 != 0 {
+-            price = (price * R16) / TWO_POW_96;
+-        }
+-        if absTick & 0x20000 != 0 {
+-            price = (price * R17) / TWO_POW_96;
+-        }
+-        if absTick & 0x40000 != 0 {
+-            price = (price * R18) / TWO_POW_96;
++        if price.high == 0 && price.low <= 0x1000000000000000000000000
++            && R1 == 0xfff2e50f5f656932ef12357c_u256
++            && R10 == 0xe7159475a2c29b7443b29c7f_u256
++            && R11 == 0xd097f3bdfd2022b8845ad8f7_u256
++            && R12 == 0xa9f746462d870fdf8a65dc1f_u256
++            && R13 == 0x70d869a156d2a1b890bb3df6_u256
++            && R14 == 0x31be135f97d08fd981231505_u256
++            && R15 == 0x9aa508b5b7a84e1c677de54_u256
++            && R16 == 0x5d6af8dedb81196699c329_u256
++            && R17 == 0x2216e584f5fa1ea92604_u256
++            && R18 == 0x48a170391f7dc42_u256
++            && R2 == 0xffe5caca7e10e4e61c3624ea_u256
++            && R3 == 0xffcb9843d60f6159c9db5883_u256
++            && R4 == 0xff973b41fa98c081472e6896_u256
++            && R5 == 0xff2ea16466c96a3843ec78b3_u256
++            && R6 == 0xfe5dee046a99a2a811c461f1_u256
++            && R7 == 0xfcbe86c7900a88aedcffc83b_u256
++            && R8 == 0xf987a7253ac413176f2b074c_u256
++            && R9 == 0xf3392b0822b70005940c7a39_u256
++            && TWO_POW_96 == 0x1000000000000000000000000_u256 {
++            let mut hc_value: u128 = price.low;
++            if absTick & 0x2 != 0 {
++                let hc_product: felt252 = hc_value.into() * R1.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x4 != 0 {
++                let hc_product: felt252 = hc_value.into() * R2.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x8 != 0 {
++                let hc_product: felt252 = hc_value.into() * R3.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x10 != 0 {
++                let hc_product: felt252 = hc_value.into() * R4.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x20 != 0 {
++                let hc_product: felt252 = hc_value.into() * R5.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x40 != 0 {
++                let hc_product: felt252 = hc_value.into() * R6.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x80 != 0 {
++                let hc_product: felt252 = hc_value.into() * R7.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x100 != 0 {
++                let hc_product: felt252 = hc_value.into() * R8.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x200 != 0 {
++                let hc_product: felt252 = hc_value.into() * R9.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x400 != 0 {
++                let hc_product: felt252 = hc_value.into() * R10.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x800 != 0 {
++                let hc_product: felt252 = hc_value.into() * R11.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x1000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R12.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x2000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R13.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x4000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R14.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x8000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R15.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x10000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R16.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x20000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R17.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            if absTick & 0x40000 != 0 {
++                let hc_product: felt252 = hc_value.into() * R18.low.into();
++                let u256 { low: hc_low, high: hc_high } = hc_product.into();
++                hc_value = hc_high * 0x100000000 + hc_low / 0x1000000000000000000000000;
++            }
++            price = hc_value.into();
++        } else {
++            core::gas::withdraw_gas().expect('Out of gas');
++            if absTick & 0x2 != 0 {
++            price = (price * R1) / TWO_POW_96;
++        }
++        if absTick & 0x4 != 0 {
++            price = (price * R2) / TWO_POW_96;
++        }
++        if absTick & 0x8 != 0 {
++            price = (price * R3) / TWO_POW_96;
++        }
++        if absTick & 0x10 != 0 {
++            price = (price * R4) / TWO_POW_96;
++        }
++        if absTick & 0x20 != 0 {
++            price = (price * R5) / TWO_POW_96;
++        }
++        if absTick & 0x40 != 0 {
++            price = (price * R6) / TWO_POW_96;
++        }
++        if absTick & 0x80 != 0 {
++            price = (price * R7) / TWO_POW_96;
++        }
++        if absTick & 0x100 != 0 {
++            price = (price * R8) / TWO_POW_96;
++        }
++        if absTick & 0x200 != 0 {
++            price = (price * R9) / TWO_POW_96;
++        }
++        if absTick & 0x400 != 0 {
++            price = (price * R10) / TWO_POW_96;
++        }
++        if absTick & 0x800 != 0 {
++            price = (price * R11) / TWO_POW_96;
++        }
++        if absTick & 0x1000 != 0 {
++            price = (price * R12) / TWO_POW_96;
++        }
++        if absTick & 0x2000 != 0 {
++            price = (price * R13) / TWO_POW_96;
++        }
++        if absTick & 0x4000 != 0 {
++            price = (price * R14) / TWO_POW_96;
++        }
++        if absTick & 0x8000 != 0 {
++            price = (price * R15) / TWO_POW_96;
++        }
++        if absTick & 0x10000 != 0 {
++            price = (price * R16) / TWO_POW_96;
++        }
++        if absTick & 0x20000 != 0 {
++            price = (price * R17) / TWO_POW_96;
++        }
++        if absTick & 0x40000 != 0 {
++            price = (price * R18) / TWO_POW_96;
++        }
+         }
+         if self > 0 {
+             return TWO_POW_192 / price;
+--- a/src/libraries/tick_bitmap.cairo
++++ b/src/libraries/tick_bitmap.cairo
+@@ -11,7 +11,7 @@
+ pub impl TickBitmapImpl of TickBitmapTrait {
+     fn has(self: @TickBitmap, tick: Tick) -> bool {
+         let (b0b1, b2) = Self::_split(tick);
+-        let mask: u256 = fast_power(2_u256, b2.into()).into();
++        let mask: u256 = hc_pow2(b2.into()).into();
+         let value = Self::_get(self, b0b1.into());
+         value & mask == mask
+     }
+@@ -31,13 +31,13 @@
+ 
+     fn set(ref self: TickBitmap, tick: Tick) {
+         let (b0b1, b2) = Self::_split(tick);
+-        let mut mask: u256 = fast_power(2_u256, b2.into()).into();
++        let mut mask: u256 = hc_pow2(b2.into()).into();
+         let b2Bitmap = Self::_get(@self, b0b1.into());
+         assert(b2Bitmap & mask == 0, 'AlreadyExistsError');
+ 
+         Self::_set(ref self, b0b1.into(), b2Bitmap | mask);
+         if b2Bitmap == 0 {
+-            mask = fast_power(2_u256, (b0b1 & 0xff).into()).into();
++            mask = hc_pow2((b0b1 & 0xff).into()).into();
+             let b1BitmapKey = ~(b0b1 / 256);
+             let b1Bitmap = Self::_get(@self, b1BitmapKey.into());
+             Self::_set(ref self, b1BitmapKey.into(), b1Bitmap | mask);
+@@ -46,7 +46,7 @@
+                     ref self,
+                     B0_BITMAP_KEY,
+                     Self::_get(@self, B0_BITMAP_KEY)
+-                        | fast_power(2_u256, (~b1BitmapKey).into()).into(),
++                        | hc_pow2((~b1BitmapKey).into()).into(),
+                 );
+             }
+         }
+@@ -54,16 +54,16 @@
+ 
+     fn clear(ref self: TickBitmap, tick: Tick) {
+         let (b0b1, b2) = Self::_split(tick);
+-        let mut mask: u256 = fast_power(2_u256, b2.into()).into();
++        let mut mask: u256 = hc_pow2(b2.into()).into();
+         let b2Bitmap = Self::_get(@self, b0b1.into());
+         Self::_set(ref self, b0b1.into(), b2Bitmap & (~mask));
+         if b2Bitmap == mask {
+-            mask = fast_power(2_u256, (b0b1 & 0xff).into()).into();
++            mask = hc_pow2((b0b1 & 0xff).into()).into();
+             let b1BitmapKey = ~(b0b1 / 256);
+             let b1Bitmap = Self::_get(@self, b1BitmapKey.into());
+             Self::_set(ref self, b1BitmapKey.into(), b1Bitmap & (~mask));
+             if mask == b1Bitmap {
+-                mask = fast_power(2_u256, (~b1BitmapKey).into()).into();
++                mask = hc_pow2((~b1BitmapKey).into()).into();
+                 Self::_set(ref self, B0_BITMAP_KEY, Self::_get(@self, B0_BITMAP_KEY) & (~mask));
+             }
+         }
+@@ -71,15 +71,15 @@
+ 
+     fn max_less_than(self: @TickBitmap, tick: Tick) -> Tick {
+         let (mut b0b1, b2) = Self::_split(tick);
+-        let mut mask: u256 = ~((fast_power(2_u256, b2.into()) - 1) * 2 + 1);
++        let mut mask: u256 = ~((hc_pow2(b2.into()) - 1) * 2 + 1);
+         let mut b2Bitmap = Self::_get(self, b0b1.into()) & mask;
+         if b2Bitmap == 0 {
+             let mut b0: u32 = b0b1 / 256;
+             let b1: u32 = b0b1 & 0xff;
+-            mask = ~((fast_power(2_u256, b1.into()) - 1) * 2 + 1);
++            mask = ~((hc_pow2(b1.into()) - 1) * 2 + 1);
+             let mut b1Bitmap = Self::_get(self, (~b0).into()) & mask;
+             if b1Bitmap == 0 {
+-                mask = ~((fast_power(2_u256, b0.into()) - 1) * 2 + 1);
++                mask = ~((hc_pow2(b0.into()) - 1) * 2 + 1);
+                 let b0Bitmap = Self::_get(self, B0_BITMAP_KEY) & mask;
+                 if b0Bitmap == 0 {
+                     return (MIN_TICK - 1).into();
+@@ -114,3 +114,50 @@
+         bitmap.write_at(key, value);
+     }
+ }
++
++fn hc_pow2(hc_power: u256) -> u256 {
++    if hc_power > 255 {
++        return fast_power(2_u256, hc_power);
++    }
++    const HC_BITS: [u128; 128] = [
++        0x1, 0x2, 0x4, 0x8,
++        0x10, 0x20, 0x40, 0x80,
++        0x100, 0x200, 0x400, 0x800,
++        0x1000, 0x2000, 0x4000, 0x8000,
++        0x10000, 0x20000, 0x40000, 0x80000,
++        0x100000, 0x200000, 0x400000, 0x800000,
++        0x1000000, 0x2000000, 0x4000000, 0x8000000,
++        0x10000000, 0x20000000, 0x40000000, 0x80000000,
++        0x100000000, 0x200000000, 0x400000000, 0x800000000,
++        0x1000000000, 0x2000000000, 0x4000000000, 0x8000000000,
++        0x10000000000, 0x20000000000, 0x40000000000, 0x80000000000,
++        0x100000000000, 0x200000000000, 0x400000000000, 0x800000000000,
++        0x1000000000000, 0x2000000000000, 0x4000000000000, 0x8000000000000,
++        0x10000000000000, 0x20000000000000, 0x40000000000000, 0x80000000000000,
++        0x100000000000000, 0x200000000000000, 0x400000000000000, 0x800000000000000,
++        0x1000000000000000, 0x2000000000000000, 0x4000000000000000, 0x8000000000000000,
++        0x10000000000000000, 0x20000000000000000, 0x40000000000000000, 0x80000000000000000,
++        0x100000000000000000, 0x200000000000000000, 0x400000000000000000, 0x800000000000000000,
++        0x1000000000000000000, 0x2000000000000000000, 0x4000000000000000000, 0x8000000000000000000,
++        0x10000000000000000000, 0x20000000000000000000, 0x40000000000000000000, 0x80000000000000000000,
++        0x100000000000000000000, 0x200000000000000000000, 0x400000000000000000000, 0x800000000000000000000,
++        0x1000000000000000000000, 0x2000000000000000000000, 0x4000000000000000000000, 0x8000000000000000000000,
++        0x10000000000000000000000, 0x20000000000000000000000, 0x40000000000000000000000, 0x80000000000000000000000,
++        0x100000000000000000000000, 0x200000000000000000000000, 0x400000000000000000000000, 0x800000000000000000000000,
++        0x1000000000000000000000000, 0x2000000000000000000000000, 0x4000000000000000000000000, 0x8000000000000000000000000,
++        0x10000000000000000000000000, 0x20000000000000000000000000, 0x40000000000000000000000000, 0x80000000000000000000000000,
++        0x100000000000000000000000000, 0x200000000000000000000000000, 0x400000000000000000000000000, 0x800000000000000000000000000,
++        0x1000000000000000000000000000, 0x2000000000000000000000000000, 0x4000000000000000000000000000, 0x8000000000000000000000000000,
++        0x10000000000000000000000000000, 0x20000000000000000000000000000, 0x40000000000000000000000000000, 0x80000000000000000000000000000,
++        0x100000000000000000000000000000, 0x200000000000000000000000000000, 0x400000000000000000000000000000, 0x800000000000000000000000000000,
++        0x1000000000000000000000000000000, 0x2000000000000000000000000000000, 0x4000000000000000000000000000000, 0x8000000000000000000000000000000,
++        0x10000000000000000000000000000000, 0x20000000000000000000000000000000, 0x40000000000000000000000000000000, 0x80000000000000000000000000000000,
++    ];
++    let hc_index: u32 = (hc_power.low & 127).try_into().unwrap();
++    let hc_bit = *HC_BITS.span().at(hc_index);
++    if hc_power.low < 128 {
++        u256 { low: hc_bit, high: 0 }
++    } else {
++        u256 { low: 0, high: hc_bit }
++    }
++}
+--- a/src/utils/math.cairo
++++ b/src/utils/math.cairo
+@@ -8,6 +8,10 @@
+ const DEBRUIJN_INDEX: [u8; 256] = [0, 1, 2, 9, 3, 17, 10, 25, 4, 33, 18, 41, 11, 49, 26, 57, 5, 65, 34, 69, 19, 77, 42, 85, 12, 93, 50, 101, 27, 109, 58, 117, 6, 38, 66, 98, 35, 125, 70, 133, 20, 128, 78, 141, 43, 149, 86, 157, 13, 73, 94, 165, 51, 169, 102, 177, 28, 136, 110, 185, 59, 193, 118, 201, 7, 23, 39, 55, 67, 83, 99, 115, 36, 131, 126, 155, 71, 175, 134, 199, 21, 81, 129, 173, 79, 209, 142, 211, 44, 144, 150, 219, 87, 213, 158, 227, 14, 46, 74, 106, 95, 146, 166, 190, 52, 152, 170, 224, 103, 221, 178, 235, 29, 89, 137, 181, 111, 215, 186, 243, 60, 160, 194, 238, 119, 229, 202, 247, 255, 8, 16, 24, 32, 40, 48, 56, 64, 68, 76, 84, 92, 100, 108, 116, 37, 97, 124, 132, 127, 140, 148, 156, 72, 164, 168, 176, 135, 184, 192, 200, 22, 54, 82, 114, 130, 154, 174, 198, 80, 172, 208, 210, 143, 218, 212, 226, 45, 105, 145, 189, 151, 223, 220, 234, 88, 180, 214, 242, 159, 237, 228, 246, 254, 15, 31, 47, 63, 75, 91, 107, 96, 123, 139, 147, 163, 167, 183, 191, 53, 113, 153, 197, 171, 207, 217, 225, 104, 188, 222, 233, 179, 241, 236, 245, 253, 30, 62, 90, 122, 138, 162, 182, 112, 196, 206, 216, 187, 232, 240, 244, 252, 61, 121, 161, 195, 205, 231, 239, 251, 120, 204, 230, 250, 203, 249, 248];
+ 
+ pub fn divide(a: u256, b: u256, rounding_up: bool) -> u256 {
++    if let Some(hc_d) = b.try_into() {
++        let (hc_q, hc_r) = core::traits::DivRem::div_rem(a, hc_d);
++        return if rounding_up && hc_r != 0 { hc_q + 1 } else { hc_q };
++    }
+     let mut result = a / b;
+     if rounding_up && a % b != 0 {
+         result += 1;
+@@ -17,9 +21,24 @@
+ 
+ pub fn least_significant_bit(x: u256) -> u8 {
+     assert(x != 0, 'x must be non-zero');
+-    let (mul, _) = OverflowingMul::overflowing_mul(x & (~x + 1), DEBRUIJN_SEQ);
+-    let index = mul / TWO_POW_248;
+-    *DEBRUIJN_INDEX.span()[index.try_into().unwrap()]
++    const HC_INDEX: [u8; 128] = [
++        0, 1, 2, 8, 3, 15, 9, 22, 4, 29, 16, 36, 10, 43, 23, 50,
++        5, 33, 30, 57, 17, 64, 37, 71, 11, 60, 44, 78, 24, 85, 51, 92,
++        6, 20, 34, 48, 31, 69, 58, 90, 18, 67, 65, 99, 38, 101, 72, 106,
++        12, 40, 61, 82, 45, 103, 79, 113, 25, 74, 86, 116, 52, 108, 93, 120,
++        127, 7, 14, 21, 28, 35, 42, 49, 32, 56, 63, 70, 59, 77, 84, 91,
++        19, 47, 68, 89, 66, 98, 100, 105, 39, 81, 102, 112, 73, 115, 107, 119,
++        126, 13, 27, 41, 55, 62, 76, 83, 46, 88, 97, 104, 80, 111, 114, 118,
++        125, 26, 54, 75, 87, 96, 110, 117, 124, 53, 95, 109, 123, 94, 122, 121,
++    ];
++    let (hc_word, hc_offset): (u128, u8) = if x.low == 0 {
++        (x.high, 128)
++    } else {
++        (x.low, 0)
++    };
++    let hc_bit = hc_word & (~hc_word + 1);
++    let (_, hc_low) = core::integer::u128_wide_mul(hc_bit, 0x1061438916347932a5cd9d3ead7b77f);
++    hc_offset + *HC_INDEX.span().at((hc_low / 0x2000000000000000000000000000000).try_into().unwrap())
+ }
+ 
+ 
+--- a/src/utils/packed_felt252.cairo
++++ b/src/utils/packed_felt252.cairo
+@@ -3,6 +3,22 @@
+ pub fn get_u62(packed: felt252, mut n: u8) -> u64 {
+     assert(n < 4, 'Index out of bounds');
+     let mut _packed: u256 = packed.into();
++    if TWO_POW_62 == 0x4000000000000000 && MASK_62 == 0x3fffffffffffffff {
++        if n == 0 {
++            return (_packed.low & 0x3fffffffffffffff).try_into().unwrap();
++        }
++        if n == 1 {
++            core::gas::withdraw_gas().expect('Out of gas');
++            return ((_packed.low / 0x4000000000000000) & 0x3fffffffffffffff).try_into().unwrap();
++        }
++        if n == 2 {
++            return ((_packed.low / 0x10000000000000000000000000000000) + (_packed.high & 0x3ffffffffffffff) * 0x10).try_into().unwrap();
++        }
++        {
++            return ((_packed.high / 0x400000000000000) & 0x3fffffffffffffff).try_into().unwrap();
++        }
++    }
++    core::gas::withdraw_gas().expect('Out of gas');
+     while n > 0 {
+         _packed /= TWO_POW_62.into();
+         n -= 1;
+@@ -14,6 +30,42 @@
+     assert(value < TWO_POW_62, 'Invalid value');
+     assert(n < 4, 'Index out of bounds');
+     let mut _packed: u256 = packed.into();
++    if TWO_POW_62 == 0x4000000000000000 && MASK_62 == 0x3fffffffffffffff {
++        let hc_new: u128 = value.into();
++        if n == 0 {
++            core::gas::withdraw_gas().expect('Out of gas');
++            let hc_result = u256 {
++                low: (_packed.low & 0xffffffffffffffffc000000000000000) | hc_new,
++                high: _packed.high,
++            };
++            return hc_result.try_into().unwrap();
++        }
++        if n == 1 {
++            core::gas::withdraw_gas().expect('Out of gas');
++            let hc_result = u256 {
++                low: (_packed.low & 0xf0000000000000003fffffffffffffff) | (hc_new * 0x4000000000000000),
++                high: _packed.high,
++            };
++            return hc_result.try_into().unwrap();
++        }
++        if n == 2 {
++            core::gas::withdraw_gas().expect('Out of gas');
++            let hc_result = u256 {
++                low: (_packed.low & 0xfffffffffffffffffffffffffffffff) | ((hc_new & 0xf) * 0x10000000000000000000000000000000),
++                high: (_packed.high & 0xfffffffffffffffffc00000000000000) | (hc_new / 0x10),
++            };
++            return hc_result.try_into().unwrap();
++        }
++        {
++            core::gas::withdraw_gas().expect('Out of gas');
++            let hc_result = u256 {
++                low: _packed.low,
++                high: (_packed.high & 0xff0000000000000003ffffffffffffff) | (hc_new * 0x400000000000000),
++            };
++            return hc_result.try_into().unwrap();
++        }
++    }
++    core::gas::withdraw_gas().expect('Out of gas');
+     let mut data: u256 = value.into();
+     let mut mask: u256 = MASK_62.into();
+     while n > 0 {
+@@ -35,8 +87,29 @@
+ }
+ 
+ pub fn sum_u62(packed: felt252, mut s: u8, e: u8) -> u64 {
++    core::gas::redeposit_gas();
+     assert(e <= 4, 'Index out of bounds');
+     let mut packed: u256 = packed.into();
++    if TWO_POW_62 == 0x4000000000000000 && MASK_62 == 0x3fffffffffffffff {
++        let mut hc_sum: felt252 = 0;
++        if s <= 0 && e > 0 {
++            let hc_lane: u128 = packed.low & 0x3fffffffffffffff;
++            hc_sum += hc_lane.into();
++        }
++        if s <= 1 && e > 1 {
++            let hc_lane: u128 = (packed.low / 0x4000000000000000) & 0x3fffffffffffffff;
++            hc_sum += hc_lane.into();
++        }
++        if s <= 2 && e > 2 {
++            let hc_lane: u128 = (packed.low / 0x10000000000000000000000000000000) + (packed.high & 0x3ffffffffffffff) * 0x10;
++            hc_sum += hc_lane.into();
++        }
++        if s <= 3 && e > 3 {
++            let hc_lane: u128 = (packed.high / 0x400000000000000) & 0x3fffffffffffffff;
++            hc_sum += hc_lane.into();
++        }
++        return hc_sum.try_into().unwrap();
++    }
+     let mut n: u8 = 0;
+     let mut sum: u64 = 0;
+     while n < e {

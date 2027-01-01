@@ -6,6 +6,7 @@
 //! commands for users have the codes of `exit`.
 
 mod calls;
+mod campaign;
 mod certify;
 mod checked;
 mod class;
@@ -70,6 +71,22 @@ enum Command {
     Run(run::Options),
     /// Show which source lines use the gas of Starknet Foundry tests, or compare versions.
     Gas(gas::Options),
+    /// Choose checked Sierra rewrites by running a Foundry workload.
+    Tune(gas::tune::Options),
+    /// Search Cairo rewrites by measuring a trusted Scarb project on stateful ABI calls.
+    Explore(gas::advise::explore::Options),
+    /// Discover, run, resume and compare local optimization campaigns (Python 3.11+).
+    #[command(disable_help_flag = true)]
+    Campaign {
+        /// Print the full report as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Also write the JSON report to a file.
+        #[arg(long, value_name = "FILE")]
+        report: Option<PathBuf>,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// Propose patches that save gas in Starknet Foundry tests.
     Advise(gas::advise::Options),
     /// Limit the gas of an entry point of a contract, for all inputs.
@@ -691,6 +708,9 @@ fn execute(command: Command) -> Result<(), Failure> {
         Command::Certify(_)
         | Command::Run(_)
         | Command::Gas(_)
+        | Command::Tune(_)
+        | Command::Campaign { .. }
+        | Command::Explore(_)
         | Command::Advise(_)
         | Command::Bound(_)
         | Command::Diff(_)
@@ -816,6 +836,11 @@ fn main() -> ExitCode {
     match &command {
         Command::Certify(options) => return certify::run(options),
         Command::Run(options) => return run::run(options),
+        Command::Tune(options) => return gas::tune::run(options),
+        Command::Campaign { args, json, report } => {
+            return campaign::run(args, *json, report.as_deref());
+        }
+        Command::Explore(options) => return gas::advise::explore::run(options),
         Command::Gas(options) => return gas::run(options),
         Command::Advise(options) => return gas::advise::run(options),
         Command::Bound(options) => return gas::bound::run(options),

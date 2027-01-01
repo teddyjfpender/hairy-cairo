@@ -108,3 +108,19 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
     std::fs::write(output.join("layout.json"), serde_json::to_vec(&answer)?)?;
     Ok(())
 }
+
+/// Resolve free-function roots in a full Scarb unit. Never accept partial diagnostics here.
+pub fn lowered_project(path: &Path, names: &[String]) -> Result<Value> {
+    let project: Project = serde_json::from_slice(&std::fs::read(path)?)?;
+    let (db, crates) = project.load()?;
+    let mut messages = String::new();
+    let mut reporter = DiagnosticsReporter::write_to_string(&mut messages)
+        .allow_warnings()
+        .ignore_all_warnings()
+        .with_crates(&crates);
+    let broken = reporter.check(&db);
+    drop(reporter);
+    anyhow::ensure!(!broken, "invalid project: {messages}");
+    let main = crates.into_iter().find(|c| project.is_main(c)).context("missing main crate")?;
+    crate::lowered::dump_db(&db, main, names)
+}

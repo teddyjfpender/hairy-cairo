@@ -39,6 +39,8 @@ pub(super) enum Rule {
     Part { places: Vec<Share>, all: i64 },
     /// A fixed amount for each time that the code runs.
     Each(Range, i64),
+    /// Chunked field sum with a scalar remainder.
+    FeltSum(Range, i64),
 }
 
 /// A read or a write of all slots of a value, of which some are not needed.
@@ -222,6 +224,7 @@ impl<'a> Costs<'a> {
             Rule::Hashes { inside, exact } => &[inside.as_slice(), exact].concat(),
             Rule::NotRun { block: range, .. }
             | Rule::Slots { code: range, .. }
+            | Rule::FeltSum(range, _)
             | Rule::Each(range, _) => std::slice::from_ref(range),
         };
         !self.inside(file, ranges).is_empty()
@@ -325,6 +328,15 @@ impl<'a> Costs<'a> {
                     *gas = *gas * (before - after) / before;
                 }
                 sums
+            }
+            Rule::FeltSum(range, width) => {
+                // Calibrated on a single 256-element fold and its empty case.
+                // The loop includes a final unsuccessful pop. Keep the setup
+                // penalty for short calls when ranking the measured workload.
+                self.runs(project, file, *range, tree)
+                    .into_iter()
+                    .map(|(call, n)| (call, (n - 1) / width * (1170 * width - 1440) - 2340))
+                    .collect()
             }
             Rule::Each(range, gas) => {
                 let runs = self.runs(project, file, *range, tree);

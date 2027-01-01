@@ -316,6 +316,24 @@ impl Project {
             digests::save(&project.root, &project.sources, start)?;
         }
         digests::check(&project.root, &project.sources, directory)?;
+        // Foundry includes Keccak rounds in gas_consumed. The summary alone
+        // cannot discriminate tables with different round prices. Reconcile
+        // the statement walk as well, before diff or tune picks a common table.
+        if project.prices.len() > 1 && project.raw.iter().any(|r| r.own.contains_key("Keccak")) {
+            let tables = std::mem::take(&mut project.prices);
+            let mut error = None;
+            for table in tables {
+                match project.calls(&table) {
+                    Ok(_) => project.prices.push(table),
+                    Err(e) => {
+                        error.get_or_insert(e);
+                    }
+                }
+            }
+            if project.prices.is_empty() {
+                return Err(error.context("no matching Keccak price table")?);
+            }
+        }
         Ok(project)
     }
 
@@ -508,6 +526,16 @@ impl Project {
         calls.map(|(contract, path)| (contract.as_str(), path.as_path())).collect()
     }
 
+    /// Foundry counts rounds. A Sierra syscall can consume several rounds,
+    /// or none, so count the actual invocations separately from the walk.
+    pub(super) fn keccak(&self) -> impl Iterator<Item = (&Key, &Walked, i64)> {
+        self.raw.iter().filter_map(|raw| {
+            let walked = raw.walked.as_ref().ok()?;
+            let rounds = raw.own.get("Keccak").map_or(0, |u| u.call_count);
+            walked.sites.iter().any(|s| s.name == "Keccak").then_some((&raw.key, walked, rounds))
+        })
+    }
+
     /// The walks of the measured calls, in the order of [`Self::calls`].
     pub(super) fn walks(&self) -> impl Iterator<Item = Option<&Walked>> {
         self.raw.iter().map(|raw| raw.walked.as_ref().ok())
@@ -592,13 +620,8 @@ fn spread(gas: &mut Gas, sites: &[(Chain, Kind)], units: i64, price: i64) {
     if units * price == 0 {
         return;
     }
-    if i64::try_from(sites.len()).is_ok_and(|count| count == units) && kind == Kind::Hashes {
-        // Every call has at least one round.
-        for &(chain, kind) in sites {
-            *gas.entry((chain, kind)).or_default() += price;
-        }
-        return;
-    }
+    // Even equal totals do not prove one round per site: an empty
+    // Keccak input and a two-block input also give two rounds in two calls.
     let chain = if sites.iter().all(|&(chain, _)| chain == first) { first } else { NOWHERE };
     *gas.entry((chain, kind)).or_default() += units * price;
 }
@@ -610,4 +633,15 @@ fn assign(gas: &mut Gas, sites: &[(Chain, Kind)], kind: Kind, amounts: Vec<i64>)
         let chain = if known { sites[i].0 } else { NOWHERE };
         *gas.entry((chain, kind)).or_default() += amount;
     }
+}
+
+#[test]
+fn aggregate_rounds_do_not_identify_the_line() {
+    let mut gas = Gas::new();
+    let a = (Chain(1), Kind::Hashes);
+    let b = (Chain(2), Kind::Hashes);
+    spread(&mut gas, &[a, b], 2, 42);
+    assert_eq!(gas.get(&(NOWHERE, Kind::Hashes)), Some(&84));
+    spread(&mut gas, &[a, a], 3, 42);
+    assert_eq!(gas.get(&a), Some(&126));
 }

@@ -53,6 +53,10 @@ fn matches(pattern: &str, path: &str) -> bool {
 }
 
 impl Project {
+    pub(super) fn is_main(&self, input: &CrateInput) -> bool {
+        self.main().is_ok_and(|p| &Self::input(p) == input)
+    }
+
     fn main(&self) -> Result<&Package> {
         self.packages.iter().find(|p| p.id == self.main).context("no main package")
     }

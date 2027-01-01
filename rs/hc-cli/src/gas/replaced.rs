@@ -45,13 +45,19 @@ pub(super) struct Run {
 }
 
 /// Foundry refuses a class without names for its debug information, and `class-repack` writes none.
-fn complete(class: &mut Value) {
-    let names = &mut class["sierra_program_debug_info"];
-    if names.is_null() {
-        for list in ["type_names", "libfunc_names", "user_func_names"] {
-            names[list] = json!([]);
-        }
+/// Re-serializing a Value would sort object fields inside the ABI and change the
+/// class hash. Preserve the bytes of every field except the missing debug names.
+fn complete(bytes: &[u8]) -> Result<Vec<u8>> {
+    use serde_json::value::RawValue;
+    const DEBUG: &str = "sierra_program_debug_info";
+    let mut fields: std::collections::BTreeMap<String, &RawValue> = serde_json::from_slice(bytes)?;
+    if fields.get(DEBUG).is_some_and(|raw| raw.get() != "null") {
+        return Ok(bytes.to_vec());
     }
+    let names =
+        serde_json::from_str(r#"{"type_names":[],"libfunc_names":[],"user_func_names":[]}"#)?;
+    fields.insert(DEBUG.to_owned(), names);
+    Ok(serde_json::to_vec(&fields)?)
 }
 
 /// The class that Scarb made is kept, so that the versions can be compared.
@@ -86,10 +92,17 @@ impl Run {
         let scratch = Scratch::new(&std::env::temp_dir())?;
         let mut copies = Vec::new();
         for (at, one) in classes.iter().enumerate() {
-            let (_, mut class) = class::load(&one.file)?;
-            complete(&mut class);
+            let (bytes, _) = class::load(&one.file)?;
+            let prepared = complete(&bytes)?;
             let copy = scratch.path(&format!("{at}.contract_class.json"));
-            fs::write(&copy, serde_json::to_vec(&class)?)?;
+            fs::write(&copy, &prepared)?;
+            if bytes != prepared {
+                ensure!(
+                    identity::hash(&one.file, &bytes)? == identity::hash(&copy, &prepared)?,
+                    "preparing debug names changed the class hash for {}",
+                    one.contract
+                );
+            }
             copies.push((one, copy));
         }
         let (from, _) = base(old);
@@ -184,5 +197,23 @@ mod tests {
         for wrong in ["Market", "=x.json", "lend::Market=x.json", "a'b=x"] {
             assert!(class(wrong).is_err(), "{wrong}");
         }
+    }
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+    #[test]
+    fn completing_debug_names_preserves_abi_order() {
+        let raw=br#"{"abi":[{"type":"impl","name":"book","interface_name":"x"}],"sierra_program_debug_info":null}"#;
+        let prepared = complete(raw).unwrap();
+        assert!(
+            std::str::from_utf8(&prepared)
+                .unwrap()
+                .contains(r#"[{"type":"impl","name":"book","interface_name":"x"}]"#)
+        );
+        assert_eq!(complete(&prepared).unwrap(), prepared);
+        let class: Value = serde_json::from_slice(&prepared).unwrap();
+        assert_eq!(class["sierra_program_debug_info"]["user_func_names"], json!([]));
     }
 }

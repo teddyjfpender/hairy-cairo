@@ -21,6 +21,7 @@ fn safety(safety: Safety) -> &'static str {
     match safety {
         Safety::SameValue => "same-value",
         Safety::GasOnly => "gas-only",
+        Safety::Review => "review-arithmetic",
         Safety::Layout => "breaks-stored-data",
     }
 }

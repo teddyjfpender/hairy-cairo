@@ -16,7 +16,7 @@ const DIVISION: i64 = 1480;
 /// of at most 64 bits, and for larger ones.
 const PRODUCT: [i64; 2] = [11_800, 8_800];
 
-fn suggestion(
+pub(super) fn suggestion(
     here: &Here,
     kind: &'static str,
     node: Node,
@@ -654,4 +654,67 @@ mod tests {
             assert!(layout(&Types::default(), &found).is_none(), "{ty}");
         }
     }
+}
+
+/// Recognize only a complete field sum. In particular, no checked integer
+/// arithmetic, side effects, early exits, or other uses of the iterator.
+fn sum_names(body: &str) -> Option<(&str, &str)> {
+    let (acc, rest) = body.strip_prefix("{let mut ")?.split_once(":felt252=0;for ")?;
+    let (item, rest) = rest.split_once(" in ")?;
+    let (xs, tail) = rest.split_once('{')?;
+    let names = [acc, item, xs];
+    if names
+        .iter()
+        .any(|s| s.is_empty() || !s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+        || xs == acc
+        || xs == item
+        || item == acc
+        || tail != format!("{acc}+=*{item};}}{acc}}}")
+    {
+        return None;
+    }
+    Some((acc, xs))
+}
+
+pub(super) fn felt_sum(here: &Here, width: i64) -> Option<Suggestion> {
+    let (tree, f) = (here.tree, here.function);
+    let body = tree.tokens(f.body);
+    let (acc, xs) = sum_names(&body)?;
+    let input = f.params.iter().find(|p| p.name == xs)?;
+    if input.by_ref || input.ty != "Span<felt252>" || f.returns.as_deref() != Some("felt252") {
+        return None;
+    }
+    let node = tree.inside(f.body).find(|&n| tree.is(n, "ExprFor"))?;
+    let chunk = fresh(tree, f, "hc_chunk");
+    let lanes: Vec<_> = (0..width).map(|i| fresh(tree, f, &format!("hc_{i}"))).collect();
+    let indent = tree.indent(node);
+    let code = format!(
+        "let mut {xs} = {xs};\n{indent}while let Some({chunk}) = {xs}.multi_pop_front::<{width}>() {{\n\
+         {indent}    let [{}] = (*{chunk}).unbox();\n{indent}    {acc} += {};\n{indent}}}",
+        lanes.join(", "),
+        lanes.join(" + ")
+    );
+    let mut s = suggestion(
+        here,
+        "felt-sum",
+        node,
+        Rule::FeltSum(tree.range(node), width),
+        // Different widths are alternatives, so mark the whole loop as edited.
+        vec![here.edit(tree.range(node), format!("{code}\n{indent}{}", tree.text(node)))],
+    );
+    s.title = format!("Sum {width} field elements per iteration");
+    s.reason =
+        "One span operation consumes a whole chunk. The original loop sums the remainder.".into();
+    s.assumes = "Core Span and felt252 operations. Short inputs can cost more. Measure representative lengths.".into();
+    Some(s)
+}
+
+#[test]
+fn only_pure_sums() {
+    let body = "{let mut s:felt252=0;for x in xs{s+=*x;}s}";
+    assert_eq!(sum_names(body), Some(("s", "xs")));
+    for bad in ["s+=*x;break;", "s+=*x*2;", "s+=*y;", "s+=*x;emit();"] {
+        assert_eq!(sum_names(&body.replace("s+=*x;", bad)), None);
+    }
+    assert_eq!(sum_names(&body.replace("felt252", "u64")), None);
 }
