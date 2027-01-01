@@ -274,3 +274,23 @@ limit applies to the selected cache, including any previously saved builds.
 Use a separate cache when needed. A zero limit disables payload retention.
 The result includes the configured cap and cache usage. Cleanup limits compressed build and
 execution records, excluding hints, SQLite overhead and campaign artifacts.
+
+## Track a chain of class comparisons
+
+Run comparisons with the same scenarios in the same order, then supply
+their reports chronologically. No Cairo execution is needed for this step.
+
+```sh
+hc campaign series a-to-b.json b-to-c.json --report series.json
+```
+
+Plot `points[].gas` against the ordered class hashes. Index each point's
+`calls` array with the corresponding `sites` entry (scenario, call index,
+entry name, status). Deltas and cheaper/dearer counts use the first class
+as the baseline. This command requires per-call samples, matching interfaces
+and behavior, identical scenario digests and policies, and continuity of
+class descriptors and observed gas. A costlier intermediate revision can
+appear in a series. Check `step_passed` on each point and `boundary_passed`
+(null when unmeasured). A successful export only indicates that the reports
+could be joined. It does not authenticate reports or establish end-to-end
+gas-boundary agreement. Compare the first and last class directly for that.

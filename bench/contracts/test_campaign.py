@@ -230,6 +230,37 @@ example : filterReads true true [] [fetchRead 1] [] = none := by decide +kernel
         with self.assertRaises(ValueError):
             regression_report(old, new, cases * 2)
 
+    def test_comparison_series(self):
+        from measure import comparison_series
+
+        def step(a, b, before, after):
+            call = dict(name="x", address=1, context={}, status="success",
+                        values=[1], effects=[], syscalls={})
+            report = regression_report(
+                dict(interface="a", calls=[dict(call, gas=before)]),
+                dict(interface="a", calls=[dict(call, gas=after)]),
+                [{"calls": [{}]}],
+            )
+            report.update(incumbent={"sha256": a}, candidate={"sha256": b})
+            return report
+
+        first = step("a", "b", 100, 110)
+        second = step("b", "c", 110, 90)
+        points = comparison_series([first, second])["points"]
+        self.assertEqual([p["gas"] for p in points], [100, 110, 90])
+        self.assertFalse(points[1]["step_passed"])
+        self.assertIsNone(points[1]["boundary_passed"])
+        self.assertEqual(points[-1]["delta_from_start"], -10)
+        for bad in [
+            step("a", "c", 110, 90), step("b", "c", 111, 90),
+            dict(second, inputs=["different"]), dict(second, samples=[]),
+            dict(second, policy="read-window"), dict(second, interface_match=False),
+            dict(second, samples=[dict(second["samples"][0], delta=0)]),
+            dict(second, samples=[dict(second["samples"][0], call=1)]),
+        ]:
+            with self.assertRaises(ValueError):
+                comparison_series([first, bad])
+
     def test_regression_report_checks_every_call(self):
         call = {
             "name": "x",

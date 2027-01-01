@@ -315,6 +315,8 @@ def parse():
             "json",
         ):
             p.add_argument("--" + flag, action="store_true")
+    p = commands.add_parser("series", help="join linked class comparisons in execution order")
+    p.add_argument("reports", type=Path, nargs="+")
     p = commands.add_parser(
         "compare",
         help="replay two Sierra classes and check each call against the incumbent",
@@ -360,6 +362,10 @@ def parse():
 
 
 def execute(o):
+    if o.mode == "series":
+        from measure import comparison_series
+
+        return comparison_series([read(p) for p in o.reports])
     if o.mode == "compare":
         from measure import Runner, budget_probes, regression_report
 

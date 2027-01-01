@@ -607,3 +607,58 @@ def replay_proof(source, folder):
         "incomplete Sierra comparison",
     )
     return dst.read_bytes()
+
+
+def comparison_series(reports):
+    """Join ordered comparison receipts. No new execution or boundary inference."""
+    require(reports, "empty comparison series")
+    first = reports[0]
+    previous = first["incumbent"]
+    inputs = first["inputs"]
+    points = []
+    baseline = last = None
+    for index, report in enumerate(reports):
+        require(report["format"] == "hc-class-comparison/v1", "wrong report format")
+        require(report["inputs"] == inputs and inputs, "scenario digest mismatch")
+        require(report["policy"] == first["policy"], "comparison policy mismatch")
+        require(report["incumbent"] == previous, "disconnected class chain")
+        require(report["effects_and_results_match"] and report["interface_match"],
+                "behavior mismatch")
+        samples = report.get("samples")
+        require(samples and len(samples) == report["totals"]["calls"], "missing call samples")
+        sites = []
+        before, after = [], []
+        for s in samples:
+            j, i = s["scenario"], s["call"]
+            require(0 <= j < len(inputs) and i >= 0, "bad scenario or call index")
+            require(s["call_match"] and s["status"] == s["candidate_status"],
+                    "call behavior mismatch")
+            require(s["delta"] == s["after"] - s["before"], "bad gas delta")
+            sites.append((j, i, s["entry"], s["status"]))
+            before.append(s["before"])
+            after.append(s["after"])
+        require(sum(before) == report["totals"]["before"]
+                and sum(after) == report["totals"]["after"], "bad gas totals")
+        if index == 0:
+            order = sites
+            expected = [(j, i) for j in range(len(inputs))
+                        for i in range(sum(site[0] == j for site in sites))]
+            require([(s[0], s[1]) for s in sites] == expected
+                    and len({s[0] for s in sites}) == len(inputs), "invalid sample order")
+            baseline = before
+            points.append({"class": previous, "gas": sum(before), "calls": before})
+        else:
+            require(sites == order and before == last, "disconnected call samples")
+        deltas = [x - y for x, y in zip(after, baseline, strict=True)]
+        previous, last = report["candidate"], after
+        points.append({
+            "class": previous, "gas": sum(after), "calls": after,
+            "delta_from_start": sum(deltas),
+            "cheaper_from_start": sum(d < 0 for d in deltas),
+            "dearer_from_start": sum(d > 0 for d in deltas),
+            "step_passed": report["passed"],
+            "boundary_passed": report.get("boundaries", {}).get("passed"),
+            "report_digest": digest(report),
+        })
+    return {"format": "hc-comparison-series/v1", "inputs": inputs,
+            "policy": first["policy"], "sites": order, "points": points}
