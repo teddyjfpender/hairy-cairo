@@ -5,6 +5,7 @@
   "recipe": "fd4268b1e09c15336f1d6f4009c3f4bdf1e3512d2c34dcca3a1964c7303fb9d4",
   "scope": "observed frame state and rollback only",
   "model_theorem": "ReadReuse.allPrograms",
+  "trace_theorem": "directional",
   "model_domain": "all finite branching programs with deterministic reads, arbitrary barriers, rollback and return or failure",
   "unresolved": [
     "Cairo to storage model refinement",
@@ -17,8 +18,8 @@
       "split": "training",
       "inputs": "3fd60165958e157c92936a1c6e717dfb360a84ff128c78730cb4fbc463f7bb0e",
       "calls": 113,
-      "before": "cc15b842250bda6c05366a94e4f2b0c667c85974d5fa52e8a03744d6a0f1597b",
-      "after": "e22e8e8b400c481e60aafd7cc662dcd8971eb685c24fa39bbca00c3d22099054",
+      "before": "91d2ae185db9cb9346ebb927799b0bdbf47ff93109401ae99e0fb4a113ac8ddb",
+      "after": "419803db245bf2a60a402d66b0f35582d56abb617b6195e805f5a0293242ebcd",
       "original_reads": 1530,
       "candidate_reads": 1490
     },
@@ -26,8 +27,8 @@
       "split": "validation",
       "inputs": "0f6d6bfbe7302799bea9e7dddd3858978acd60b4aa55fa4b28c30bf753d930b9",
       "calls": 1360,
-      "before": "368b7eee25609b1ee50a918df01b500766f9f9c93e09820d66551788c17c8a41",
-      "after": "3e976218a1f74e20426194de5dae44fd7d16abfa5209775c439eb2aea13f579b",
+      "before": "e162ddf7d5fa34ac0997b4628bfa7c696a2879c9ab16a3f5bf66b968627cadf8",
+      "after": "bf1e9a467df462c2019d5e99bf54c490858502a93f025a9b53d6456b16451450",
       "original_reads": 35065,
       "candidate_reads": 34353
     }
@@ -39,5 +40,5 @@
   ],
   "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
   "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
-  "theorem": "4e8780e167c8b662bfb54de6120e13c4ce6f2fbe872bdfbcbc66a29d265200cc"
+  "theorem": "9af920543b3b3581424871e737941fc1c185b6b56c828fde001b20ae005b86c6"
 }

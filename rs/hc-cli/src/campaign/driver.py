@@ -321,6 +321,11 @@ def parse():
     )
     p.add_argument("incumbent", type=Path)
     p.add_argument("candidate", type=Path)
+    p.add_argument(
+        "--gas-boundaries",
+        action="store_true",
+        help="also require strict agreement on isolated calls near observed gas charges",
+    )
     p.add_argument("--scenario", action="append", type=Path, required=True)
     p.add_argument(
         "--storage-model",
@@ -356,7 +361,7 @@ def parse():
 
 def execute(o):
     if o.mode == "compare":
-        from measure import Runner, regression_report
+        from measure import Runner, budget_probes, regression_report
 
         cases = [read(p) for p in o.scenario]
         require(all(sc.get("calls") for sc in cases), "empty comparison scenario")
@@ -365,6 +370,11 @@ def execute(o):
         old = runner.measure(a, cases)
         new = runner.measure(b, cases, observe=True)
         result = regression_report(old, new, cases, o.storage_model)
+        if o.gas_boundaries:
+            result["boundaries"] = budget_probes(
+                runner, a, b, cases, old, new, o.storage_model
+            )
+            result["passed"] &= result["boundaries"]["passed"]
         for label, raw, m in [("incumbent", a, old), ("candidate", b, new)]:
             result[label] = {
                 "sha256": digest(raw),

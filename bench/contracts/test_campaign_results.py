@@ -21,6 +21,11 @@ class RecordedCampaigns(unittest.TestCase):
             self.assertEqual(hashlib.sha256(proof).hexdigest(), receipt["theorem"])
             self.assertEqual(receipt["model_theorem"], "ReadReuse.allPrograms")
             self.assertEqual(proof.count(b"theorem replay"), receipt["shapes"])
+            self.assertEqual(receipt["trace_theorem"], "directional")
+            self.assertIn(b"theorem filteredState", proof)
+            self.assertEqual(
+                proof.count(b" : filterReads true true []"), receipt["shapes"]
+            )
             self.assertEqual(
                 receipt["candidate"], self.data["proofs"][case]["audit"]["rebuilt"]
             )

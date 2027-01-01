@@ -118,6 +118,61 @@ theorem stateEq {S : Type} (step : S → Nat → S) (initial : S)
   have e : keep xs = keep ys := by
     rw [← keep_compact [] xs, ← keep_compact [] ys, h]
   rw [e]
-theorem replay0 : compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,fetchRead 11,fetchRead 12,barrier 13,barrier 14,barrier 15,fetchRead 16,fetchRead 17,barrier 18,barrier 19,fetchRead 20,barrier 21,fetchRead 22,fetchRead 23,barrier 24,barrier 25,fetchRead 26,barrier 27,fetchRead 28,barrier 29,fetchRead 30,barrier 31,fetchRead 32,barrier 33,fetchRead 34,barrier 35,fetchRead 36,barrier 37,barrier 38] = compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,fetchRead 11,fetchRead 12,barrier 13,barrier 14,barrier 15,fetchRead 16,fetchRead 17,barrier 18,barrier 19,fetchRead 20,barrier 21,fetchRead 22,fetchRead 23,barrier 24,barrier 25,fetchRead 26,barrier 27,fetchRead 28,barrier 29,fetchRead 30,barrier 31,fetchRead 32,barrier 33,fetchRead 34,barrier 35,fetchRead 36,barrier 37,barrier 38] := by decide +kernel
-theorem replay1 : compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,barrier 19,fetchRead 20,fetchRead 21,barrier 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] = compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,barrier 19,fetchRead 20,fetchRead 21,barrier 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] := by decide +kernel
-theorem replay2 : compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,fetchRead 19,barrier 20,barrier 21,fetchRead 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] = compact [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,fetchRead 19,barrier 20,barrier 21,fetchRead 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] := by decide +kernel
+
+-- Each bit corresponds to one original action. Only an already seen successful
+-- read may be dropped. Every barrier resets the window, even on a failed read.
+def filterReads (across commit : Bool) (seen : List Nat) :
+    List Action → List Bool → Option (List Action)
+| [], [] => some []
+| fetchRead i :: xs, drop :: ds =>
+    if drop then
+      if commit && decide (i ∈ seen) then filterReads across commit seen xs ds else none
+    else (filterReads across commit (if across then i :: seen else [i]) xs ds).map (fetchRead i :: ·)
+| barrier i :: xs, false :: ds =>
+    (filterReads across commit [] xs ds).map (barrier i :: ·)
+| _, _ => none
+
+theorem directional (across commit : Bool) (seen : List Nat) (xs ys : List Action)
+    (ds : List Bool) (h : filterReads across commit seen xs ds = some ys) :
+    ys.Sublist xs ∧ keep xs = keep ys ∧ (commit = false → xs = ys) := by
+  induction xs generalizing seen ys ds with
+  | nil =>
+    cases ds <;> simp [filterReads] at h
+    subst ys
+    simp
+  | cons x xs ih =>
+    cases ds with
+    | nil => cases x <;> simp [filterReads] at h
+    | cons drop ds =>
+      cases x with
+      | barrier i =>
+        cases drop <;> simp [filterReads] at h
+        obtain ⟨tail, ht, rfl⟩ := h
+        obtain ⟨sub, same, panic⟩ := ih _ _ _ ht
+        exact ⟨sub.cons_cons _, by simp [keep, same], fun e => by rw [panic e]⟩
+      | fetchRead i =>
+        cases drop with
+        | false =>
+          simp [filterReads] at h
+          obtain ⟨tail, ht, rfl⟩ := h
+          obtain ⟨sub, same, panic⟩ := ih _ _ _ ht
+          exact ⟨sub.cons_cons _, by simp [keep, same], fun e => by rw [panic e]⟩
+        | true =>
+          cases commit with
+          | false => simp [filterReads] at h
+          | true =>
+            by_cases hi : i ∈ seen
+            · simp [filterReads, hi] at h
+              obtain ⟨sub, same, _⟩ := ih _ _ _ h
+              exact ⟨sub.cons _, by simp [keep, same], by simp⟩
+            · simp [filterReads, hi] at h
+
+theorem filteredState {S : Type} (step : S → Nat → S) (initial : S)
+    (across commit : Bool) (xs ys : List Action) (ds : List Bool)
+    (h : filterReads across commit [] xs ds = some ys) :
+    (if commit then (keep xs).foldl step initial else initial) =
+    (if commit then (keep ys).foldl step initial else initial) := by
+  rw [(directional across commit [] xs ys ds h).2.1]
+theorem replay0 : filterReads true true [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,fetchRead 11,fetchRead 12,barrier 13,barrier 14,barrier 15,fetchRead 16,fetchRead 17,barrier 18,barrier 19,fetchRead 20,barrier 21,fetchRead 22,fetchRead 23,barrier 24,barrier 25,fetchRead 26,barrier 27,fetchRead 28,barrier 29,fetchRead 30,barrier 31,fetchRead 32,barrier 33,fetchRead 34,barrier 35,fetchRead 36,barrier 37,barrier 38] [false,false,false,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false] = some [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,fetchRead 11,fetchRead 12,barrier 13,barrier 14,barrier 15,fetchRead 16,fetchRead 17,barrier 18,barrier 19,fetchRead 20,barrier 21,fetchRead 22,fetchRead 23,barrier 24,barrier 25,fetchRead 26,barrier 27,fetchRead 28,barrier 29,fetchRead 30,barrier 31,fetchRead 32,barrier 33,fetchRead 34,barrier 35,fetchRead 36,barrier 37,barrier 38] := by decide +kernel
+theorem replay1 : filterReads true true [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,barrier 19,fetchRead 20,fetchRead 21,barrier 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] [false,false,false,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false] = some [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,barrier 19,fetchRead 20,fetchRead 21,barrier 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] := by decide +kernel
+theorem replay2 : filterReads true true [] [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 3,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,fetchRead 19,barrier 20,barrier 21,fetchRead 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] [false,false,false,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false] = some [fetchRead 0,fetchRead 1,barrier 2,fetchRead 3,fetchRead 4,fetchRead 5,fetchRead 6,fetchRead 7,fetchRead 8,fetchRead 9,fetchRead 10,barrier 11,barrier 12,barrier 13,fetchRead 14,fetchRead 15,barrier 16,barrier 17,fetchRead 18,fetchRead 19,barrier 20,barrier 21,fetchRead 22,barrier 23,fetchRead 24,barrier 25,fetchRead 26,barrier 27,barrier 28] := by decide +kernel

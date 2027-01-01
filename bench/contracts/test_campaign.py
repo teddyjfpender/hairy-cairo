@@ -20,7 +20,7 @@ import campaign_proofs
 from discovery import signature, words
 from foundry import relocate
 from history import Store, choices, digest, frontier, prioritize, public
-from measure import compare, normalized, regression_report, storage
+from measure import budget_probes, compare, normalized, regression_report, storage
 from proofs import TRACE, check, lean_tool
 from search import Search, score, weights
 from semantics import obligation, packed, quotient, solve
@@ -88,6 +88,65 @@ class Safety(unittest.TestCase):
                 TRACE
                 + "example : compact [] [fetchRead 1, barrier 2, fetchRead 1] = [fetchRead 1,barrier 2] := by decide +kernel\n"
             )
+
+    @unittest.skipUnless(shutil.which(lean_tool()), "requires Lean 4")
+    def test_directional_read_certificate(self):
+        check(
+            TRACE
+            + """
+example : filterReads true true [] [fetchRead 1, fetchRead 2, fetchRead 1]
+    [false,false,true] = some [fetchRead 1,fetchRead 2] := by decide +kernel
+example : filterReads false true [] [fetchRead 1, fetchRead 2, fetchRead 1]
+    [false,false,true] = none := by decide +kernel
+example : filterReads true false [] [fetchRead 1, fetchRead 1]
+    [false,true] = none := by decide +kernel
+example : filterReads true true [] [fetchRead 1, barrier 2, fetchRead 1]
+    [false,false,true] = none := by decide +kernel
+example : filterReads true true [] [fetchRead 1] [false] ≠
+    some [fetchRead 1, fetchRead 1] := by decide +kernel
+example : filterReads true true [] [barrier 0] [true] = none := by decide +kernel
+example : filterReads true true [] [fetchRead 1] [] = none := by decide +kernel
+"""
+        )
+
+    def test_budget_probe_isolation(self):
+        runner = Mock()
+        row = {
+            "name": "x",
+            "entry_cost": 100,
+            "gas": 90,
+            "status": "success",
+            "values": [1],
+            "context": None,
+            "address": 1,
+            "syscalls": {},
+            "effects": [],
+        }
+        ref = {"calls": [row]}
+        cases = [{"calls": [{"name": "x", "expect": [1]}]}]
+
+        def probe():
+            return budget_probes(runner, b"old", b"new", cases, ref, ref, False)
+
+        panic = dict(row, status="panic")
+        runner.measure.side_effect = [
+            {"calls": [row, row, row]},
+            {"calls": [panic, row, row]},
+        ]
+        result = probe()
+        self.assertEqual(result["below_entry_floor"], 3)
+        self.assertEqual(result["counts"], {"lost_success": 1, "matched": 1})
+        self.assertFalse(result["passed"])
+        calls = runner.measure.call_args.args[1][0]["calls"]
+        self.assertEqual([x["gas"] for x in calls[:-1]], [100, 101])
+        self.assertTrue(all(x["probe_only"] and "expect" not in x for x in calls[:-1]))
+        self.assertEqual(calls[-1], {"name": "x", "expect": [1]})
+        runner.measure.side_effect = [
+            {"calls": [row, row, row]},
+            {"calls": [row, row, panic]},
+        ]
+        with self.assertRaisesRegex(ValueError, "probe interference"):
+            probe()
 
     def test_duplicate_inputs(self):
         def sig(value):
@@ -468,6 +527,23 @@ class Live(unittest.TestCase):
         win = self.hc("compare", old, new, *args)
         self.assertTrue(win["passed"])
         self.assertGreater(win["totals"]["cheaper"], 0)
+        control = self.hc("compare", old, old, *args, "--gas-boundaries")
+        self.assertTrue(control["passed"])
+        self.assertGreater(control["boundaries"]["probes"], 0)
+        self.hc(
+            "compare",
+            old,
+            new,
+            *args,
+            "--gas-boundaries",
+            "--report",
+            "boundary.json",
+            ok=False,
+        )
+        near = json.loads((self.root / "boundary.json").read_text())
+        self.assertTrue(near["effects_and_results_match"])
+        self.assertGreater(near["boundaries"]["counts"]["gained_success"], 0)
+        self.assertFalse(near["passed"])
         self.hc("compare", new, old, *args, "--report", "regressed.json", ok=False)
         loss = json.loads((self.root / "regressed.json").read_text())
         self.assertTrue(loss["effects_and_results_match"])
@@ -682,6 +758,7 @@ class Live(unittest.TestCase):
         ]
         record = self.hc(*cmd, "--prove", "receipt")
         self.assertEqual(record["lean"]["removed"], 2)
+        self.assertEqual(record["lean"]["trace_theorem"], "directional")
         self.assertEqual(record["lean"]["model_theorem"], "ReadReuse.allPrograms")
         self.assertEqual(record, self.hc(*cmd, "--recheck", "receipt"))
         (self.root / "receipt/Campaign.lean").write_text("invalid")

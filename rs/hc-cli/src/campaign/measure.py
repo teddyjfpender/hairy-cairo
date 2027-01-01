@@ -368,6 +368,86 @@ def regression_report(base, trial, scenarios, storage_model=False):
     }
 
 
+def budget_probes(runner, original, candidate, cases, old, new, storage_model):
+    """Sample each entry per scenario from its own pre-call state."""
+    groups, sites = [], []
+    excluded = 0
+    rows = iter(zip(old["calls"], new["calls"], strict=True))
+    for j, sc in enumerate(cases):
+        seen = set()
+        calls = []
+        for i, spec in enumerate(sc["calls"]):
+            a, b = next(rows)
+            key = (spec["name"], spec.get("address"), spec.get("vector"))
+            if key not in seen and a["status"] == b["status"] == "success":
+                seen.add(key)
+                x, y = a["gas"], b["gas"]
+                # A refund can make net consumption smaller than the charge
+                # needed to enter the function. Such a budget cannot run.
+                floor = max(a["entry_cost"], b["entry_cost"])
+                ceiling = spec.get("gas", 1 << 40)
+                anchors = {x - 1, x, x + 1, y - 1, y, y + 1, (x + y) // 2}
+                excluded += sum(g < floor for g in anchors)
+                for gas in sorted(anchors | {floor, floor + 1}):
+                    if floor <= gas <= ceiling:
+                        probe = dict(spec, gas=gas, probe_only=True, probe_status=True)
+                        probe.pop("expect", None)
+                        calls.append(probe)
+                        sites.append((j, i, gas, a, b))
+            calls.append(spec)
+            sites.append((j, i, None, a, b))
+        groups.append(dict(sc, calls=calls))
+    left, right = [
+        runner.measure(raw, groups, observe=True)["calls"]
+        for raw in (original, candidate)
+    ]
+    counts = Counter()
+    differences = []
+    for (j, i, gas, ref_a, ref_b), a, b in zip(sites, left, right, strict=True):
+        if gas is None:
+            require(
+                a == ref_a and b == ref_b,
+                f"probe interference in scenario {j} call {i}",
+            )
+            continue
+        label = f"scenario {j} call {i} {a['name']} budget {gas}"
+        if a["status"] != b["status"]:
+            kind = "lost_success" if a["status"] == "success" else "gained_success"
+        else:
+            try:
+                check_call(a, b, label, "read-window" if storage_model else False)
+            except ValueError:
+                kind = "changed_" + a["status"]
+            else:
+                kind = "dearer_" + a["status"] if b["gas"] > a["gas"] else "matched"
+        counts[kind] += 1
+        if kind != "matched":
+            differences.append(
+                {
+                    "scenario": j,
+                    "call": i,
+                    "entry": a["name"],
+                    "budget": gas,
+                    "kind": kind,
+                    "before": a["gas"],
+                    "after": b["gas"],
+                    "incumbent_status": a["status"],
+                    "candidate_status": b["status"],
+                    "left": digest(a),
+                    "right": digest(b),
+                }
+            )
+    require(counts, "no successful pair for budget probes")
+    return {
+        "policy": "first jointly successful call per scenario, address, entry and vector; consumption +/- 1, midpoint, common entry floor and floor + 1",
+        "below_entry_floor": excluded,
+        "probes": sum(counts.values()),
+        "counts": dict(counts),
+        "differences": differences,
+        "passed": not differences,
+    }
+
+
 class Runner:
     def __init__(self, store=None):
         self.store = store
@@ -391,6 +471,7 @@ class Runner:
             path = d / "class.json"
             path.write_bytes(raw)
             run(ORACLE, "class-inputs", path, "-o", d / "inputs")
+            entry_costs = json.loads((d / "inputs/input.entries.json").read_bytes())
             run(ORACLE, "class-casm", path, "-o", d / "stock.json")
             words = len(json.loads((d / "stock.json").read_bytes())["bytecode"])
             results = []
@@ -441,6 +522,7 @@ class Runner:
                     results.append(
                         {
                             "context": row.get("execution_context"),
+                            "entry_cost": entry_costs[str(row["statement"])],
                             "name": name,
                             "address": spec.get("address"),
                             "gas": gas,

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from history import atomic, digest, require
+from history import atomic, digest, encoded, require
 from measure import Runner, compare, identity, storage
 from semantics import PRIME, obligation
 
@@ -474,6 +474,61 @@ theorem stateEq {S : Type} (step : S → Nat → S) (initial : S)
   have e : keep xs = keep ys := by
     rw [← keep_compact [] xs, ← keep_compact [] ys, h]
   rw [e]
+
+-- Each bit corresponds to one original action. Only an already seen successful
+-- read may be dropped. Every barrier resets the window, even on a failed read.
+def filterReads (across commit : Bool) (seen : List Nat) :
+    List Action → List Bool → Option (List Action)
+| [], [] => some []
+| fetchRead i :: xs, drop :: ds =>
+    if drop then
+      if commit && decide (i ∈ seen) then filterReads across commit seen xs ds else none
+    else (filterReads across commit (if across then i :: seen else [i]) xs ds).map (fetchRead i :: ·)
+| barrier i :: xs, false :: ds =>
+    (filterReads across commit [] xs ds).map (barrier i :: ·)
+| _, _ => none
+
+theorem directional (across commit : Bool) (seen : List Nat) (xs ys : List Action)
+    (ds : List Bool) (h : filterReads across commit seen xs ds = some ys) :
+    ys.Sublist xs ∧ keep xs = keep ys ∧ (commit = false → xs = ys) := by
+  induction xs generalizing seen ys ds with
+  | nil =>
+    cases ds <;> simp [filterReads] at h
+    subst ys
+    simp
+  | cons x xs ih =>
+    cases ds with
+    | nil => cases x <;> simp [filterReads] at h
+    | cons drop ds =>
+      cases x with
+      | barrier i =>
+        cases drop <;> simp [filterReads] at h
+        obtain ⟨tail, ht, rfl⟩ := h
+        obtain ⟨sub, same, panic⟩ := ih _ _ _ ht
+        exact ⟨sub.cons_cons _, by simp [keep, same], fun e => by rw [panic e]⟩
+      | fetchRead i =>
+        cases drop with
+        | false =>
+          simp [filterReads] at h
+          obtain ⟨tail, ht, rfl⟩ := h
+          obtain ⟨sub, same, panic⟩ := ih _ _ _ ht
+          exact ⟨sub.cons_cons _, by simp [keep, same], fun e => by rw [panic e]⟩
+        | true =>
+          cases commit with
+          | false => simp [filterReads] at h
+          | true =>
+            by_cases hi : i ∈ seen
+            · simp [filterReads, hi] at h
+              obtain ⟨sub, same, _⟩ := ih _ _ _ h
+              exact ⟨sub.cons _, by simp [keep, same], by simp⟩
+            · simp [filterReads, hi] at h
+
+theorem filteredState {S : Type} (step : S → Nat → S) (initial : S)
+    (across commit : Bool) (xs ys : List Action) (ds : List Bool)
+    (h : filterReads across commit [] xs ds = some ys) :
+    (if commit then (keep xs).foldl step initial else initial) =
+    (if commit then (keep ys).foldl step initial else initial) := by
+  rw [(directional across commit [] xs ys ds h).2.1]
 """
 
 
@@ -507,16 +562,39 @@ def state_evidence(original, candidate, recipe, groups):
                         and effect[4] == "0"
                     )
                     index = symbols.setdefault(
-                        digest([row["address"], effect]), len(symbols)
+                        encoded([row["address"], effect]), len(symbols)
                     )
                     result.append(("fetchRead " if read else "barrier ") + str(index))
-                return "[" + ",".join(result) + "]"
+                return result
 
             before, after = actions(a), actions(b)
-            key = digest([before, after])
+            # Lean replays the precise mask independently of the Python policy.
+            cursor = 0
+            mask = []
+            for op in before:
+                keep = cursor < len(after) and after[cursor] == op
+                mask.append("false" if keep else "true")
+                cursor += int(keep)
+            require(cursor == len(after), "candidate inserted effects")
+            across = (
+                "true"
+                if recipe["read_policy"]
+                in (
+                    "forward-map-read",
+                    "reuse-projection",
+                    "reuse-bitmap",
+                    "read-window",
+                )
+                else "false"
+            )
+            commit = "true" if a["status"] == "success" else "false"
+            key = encoded([across, commit, before, after, mask])
             if key not in obligations:
                 label = "replay" + str(len(obligations))
-                text += f"theorem {label} : compact [] {before} = compact [] {after} := by decide +kernel\n"
+                xs, ys, ds = (
+                    "[" + ",".join(seq) + "]" for seq in (before, after, mask)
+                )
+                text += f"theorem {label} : filterReads {across} {commit} [] {xs} {ds} = some {ys} := by decide +kernel\n"
                 obligations[key] = label
             removed += len(a["effects"]) - len(b["effects"])
         checked.append(
@@ -534,6 +612,7 @@ def state_evidence(original, candidate, recipe, groups):
     return text, {
         "scope": "observed frame state and rollback only",
         "model_theorem": "ReadReuse.allPrograms",
+        "trace_theorem": "directional",
         "model_domain": "all finite branching programs with deterministic reads, arbitrary barriers, rollback and return or failure",
         "unresolved": ["Cairo to storage model refinement", "gas thresholds"],
         "removed": removed,

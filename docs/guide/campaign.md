@@ -100,6 +100,28 @@ uninterrupted sequence of successful reads on a successful call. Panic paths
 remain strict. Replay covers only those inputs at their supplied gas budgets.
 It cannot prove equivalence for other states or gas limits.
 
+### Probe tight gas budgets
+
+Add `--gas-boundaries` to `compare` to sample the first jointly successful
+call per scenario, address, entry and vector. Both classes run from their
+respective pre-call states. Probes cannot commit writes. The normal calls
+run again and must reproduce both original measurements, including effects,
+gas and steps. Any interference invalidates the report.
+
+The sampler tries each observed charge and its neighbors, the integer
+midpoint, the larger fixed entry charge and one above it. It deduplicates
+budgets and stays within the supplied limit. A refund can put consumption
+below the entry charge. The report counts excluded anchors in
+`below_entry_floor`. The sampled budgets are not minimum safe gas limits.
+
+The top-level behavior and gas fields cover the original workload. Inspect
+`boundaries.counts` separately. A gained or lost success, a changed result
+or effect sequence, or higher consumption on an otherwise matching call
+fails the optional gate. Even a newly successful call can commit writes
+where the original reverted. Each probe is classified once, with behavior
+differences taking precedence over gas. The overall `passed` requires both
+checks. A runner error or absence of any successful pair is inconclusive.
+
 For campaigns with `--check`, a Sierra finalist also has to match its immediate
 input class on held-out calls, with exact effects and no per-call gas increase.
 Source-level read allowances never extend to the Sierra step.
@@ -158,7 +180,11 @@ and held-out results in `result.json`. The original can win.
   frame with identical key, domain, value and charge may disappear. Every
   other effect is a barrier. Returns, panics and ordered external effects
   stay checked. Include state reads after reverts. A Lean audit checks
-  preservation of state updates and rollback for observed trace shapes.
+  an explicit deletion mask on each changed trace shape. The `directional`
+  theorem requires the resulting actions to be a subsequence, preserves
+  ordered barriers and implies exact trace equality on rollback.
+  `filteredState` proves the corresponding state equality for any interpreter
+  of the barriers. Python still encodes the measured effects as action IDs.
   The same file proves `ReadReuse.allPrograms` by induction for any finite
   program in the read model. It allows arbitrary continuations, deterministic
   read failures and opaque state transitions. Barriers invalidate the entire
