@@ -1,5 +1,7 @@
 # Execution-guided campaigns
 
+[Latest validation and transfer experiments](CAMPAIGN_VALIDATION.md) · [History by compiler revision](campaign-history.json)
+
 [Command guide](../../docs/guide/campaign.md) · [Measured frontiers](campaign-results.json) · [Tests](test_campaign.py)
 
 These are local measurements under Scarb and Cairo 2.22.0. Gas is the sum of

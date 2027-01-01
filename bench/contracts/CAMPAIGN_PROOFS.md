@@ -1,5 +1,7 @@
 # Execution-guided optimization on Cairo 2.22.0
 
+[Latest validation and transfer experiments](CAMPAIGN_VALIDATION.md) · [History by compiler revision](campaign-history.json)
+
 [Machine results](campaign-proof-results.json) · [Earlier portfolio](CAMPAIGN.md) · [CLI guide](../../docs/guide/campaign.md)
 
 ## The order book
@@ -114,4 +116,4 @@ python3 bench/contracts/campaign_cross.py transfer --book "$BOOK" --scenarios "$
 For a self-contained first run, use `campaign_proofs.py proofs --kernels-only`.
 The combined run saves the generated patch, class, receipt, state theorem
 and measurements. The optional claims step needs the standalone checkout.
-The transfer run exports only rule, shape, Scarb version and outcome.
+The historical transfer run shared rule, shape, Scarb version and outcome. New exports also include coarse operation features.

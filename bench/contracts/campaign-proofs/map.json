@@ -1,0 +1,43 @@
+{
+  "format": "hc-lean-evidence/v1",
+  "original": "f5355d33891b9cb3d1609985c49c325c8089c192c83345ba489b5ca6fad07e6e",
+  "candidate": "5d5f165f6e88faddad91006e31c05f72e075ccdba7367de385f42cb8ddede615",
+  "recipe": "e12bffb0440fdf7752126ded1c6524fb44c36ff5bbbd75b6341ae83fab82c5e6",
+  "scope": "observed frame state and rollback only",
+  "model_theorem": "ReadReuse.allPrograms",
+  "model_domain": "all finite branching programs with deterministic reads, arbitrary barriers, rollback and return or failure",
+  "unresolved": [
+    "Cairo to storage model refinement",
+    "gas thresholds"
+  ],
+  "removed": 4,
+  "shapes": 3,
+  "checked": [
+    {
+      "split": "training",
+      "inputs": "e891c4a740b8610646b7b7598e55887c9ea418538c327e9b1be9ec9be2b56727",
+      "calls": 17,
+      "before": "aca387a39abb79fb2b6ff0b82c5a2513e5cde3e50e7d6ba200fa9893736739f4",
+      "after": "3c827200beb7bf74012c40e34e81ff9ac521b100237356be42aa535a898ef36f",
+      "original_reads": 59,
+      "candidate_reads": 58
+    },
+    {
+      "split": "validation",
+      "inputs": "8a19ea0fe27883d836c5c346592346091114219791bdf448a140b96b128bb8e9",
+      "calls": 41,
+      "before": "b135815184fe5dd2d1cd2e454400df2bf417da88d99313a30bbfc3df0cf14ad4",
+      "after": "552623b8de24ed429c708126420b64a10569c12dda223ecc8094998b08db5631",
+      "original_reads": 132,
+      "candidate_reads": 129
+    }
+  ],
+  "assumptions": [
+    "pinned host and supplied gas budgets",
+    "successful deterministic reads",
+    "no observation of residual gas"
+  ],
+  "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+  "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+  "theorem": "f7940fcb9141e85baed7cd1f4de0faaafd2272bb2982a047c23731959045efab"
+}

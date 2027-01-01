@@ -1,5 +1,6 @@
 """Cross-check recorded measurements across proof and execution boundaries."""
 
+import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -11,6 +12,48 @@ class RecordedCampaigns(unittest.TestCase):
         cls.data = json.loads(
             Path(__file__).with_name("campaign-proof-results.json").read_bytes()
         )
+
+    def test_storage_model_bindings(self):
+        for case in ["book", "map"]:
+            root = Path(__file__).parent / "campaign-proofs"
+            receipt = json.loads((root / f"{case}.json").read_bytes())
+            proof = (root / f"{case}.lean").read_bytes()
+            self.assertEqual(hashlib.sha256(proof).hexdigest(), receipt["theorem"])
+            self.assertEqual(receipt["model_theorem"], "ReadReuse.allPrograms")
+            self.assertEqual(proof.count(b"theorem replay"), receipt["shapes"])
+            self.assertEqual(
+                receipt["candidate"], self.data["proofs"][case]["audit"]["rebuilt"]
+            )
+
+    def test_revision_snapshots(self):
+        records = json.loads(
+            Path(__file__).with_name("campaign-history.json").read_bytes()
+        )
+        self.assertTrue(records)
+        for commit, row in records.items():
+            self.assertRegex(commit, "^[0-9a-f]{40}$")
+            for case in row["kernels"].values():
+                audit = case["audit"]
+                self.assertTrue(audit["sierra"])
+                binding = audit["lean"]["canonical_classes"]
+                self.assertEqual(binding["original"]["class"], case["baseline"]["sha"])
+                self.assertEqual(
+                    binding["candidate"]["class"], case["selected"]["verified_from"]
+                )
+            for case in row["holdout"].values():
+                self.assertEqual(
+                    case["audit"]["rebuilt"], case["selected"]["verified_from"]
+                )
+            cold, warm = [row["transfer"][k] for k in ("cold", "informed")]
+            for k in (
+                "training",
+                "validation",
+                "trials",
+                "baseline",
+                "model",
+                "source",
+            ):
+                self.assertEqual(cold[k], warm[k])
 
     def test_boundaries(self):
         for name, case in self.data["proofs"].items():

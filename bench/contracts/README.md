@@ -1,5 +1,7 @@
 # Metered Starknet entry points
 
+[Latest validation and transfer experiments](CAMPAIGN_VALIDATION.md) · [History by compiler revision](campaign-history.json)
+
 [Campaign benchmarks](CAMPAIGN.md) cover stateful workloads, arithmetic, hashes and cache reuse.
 [Proof experiments](CAMPAIGN_PROOFS.md) cover storage reuse on BookManager and Ekubo,
 native Foundry replay and the combined Sierra result.
